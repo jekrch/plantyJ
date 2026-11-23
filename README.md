@@ -135,11 +135,11 @@ Each source is gated on a `sources` list per species entry, so re-runs only hit 
 
 ## Embeddings & Classification: BioCLIP
 
-[`imageomics/bioclip`](https://huggingface.co/imageomics/bioclip) is a vision model fine-tuned on the Tree of Life dataset. It groups species, families, and visual plant forms far better than generic vision models. 
+[`imageomics/bioclip-2`](https://huggingface.co/imageomics/bioclip-2) is a vision model trained on the Tree of Life dataset. It groups species, families, and visual plant forms far better than generic vision models.
 
-For every new image, the GitHub Action computes two things:
-1. **Embeddings:** A 512-dim unit-normalized vector saved to `public/data/embeddings.json` (used for similarity sorting).
-2. **Species Prediction:** Uses the `pybioclip` Tree of Life classifier to inject the most confident species identification (`bioclipSpeciesId`, `bioclipCommonName`, and `bioclipScore`) directly into the image record in `pics.json`.
+For every new image, the GitHub Action runs it once and keeps two things:
+1. **Embeddings:** A 768-dim unit-normalized vector saved to `public/data/embeddings.json` (used for similarity sorting).
+2. **Species Prediction:** The same image features scored against `pybioclip`'s Tree of Life species embeddings, giving the most confident species identification (`bioclipSpeciesId`, `bioclipCommonName`, and `bioclipScore`), written into the image record in `pics.json`.
 
 *Note: HuggingFace weights and the taxonomic classifier assets are cached via GitHub Actions to speed up incremental runs.*
 

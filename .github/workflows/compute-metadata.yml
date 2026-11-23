@@ -93,12 +93,12 @@ jobs:
             echo "$status" > "$RUNNER_TEMP/metadata.status"
           ) &
 
-      # The cache holds the embedding model named in compute-embeddings.py
-      # plus whatever classifier model and Tree-of-Life label files the
-      # pinned pybioclip defaults to (BioCLIP 2 and TreeOfLife-200M as of
-      # 2.1.6). Both go into the key, so changing either starts a fresh cache
-      # instead of restoring stale weights that the post step would never
-      # re-save. No restore-keys for the same reason.
+      # The cache holds the model named in compute-embeddings.py (it does
+      # both the embeddings and the species ID) plus the Tree-of-Life label
+      # files the pinned pybioclip pairs with it. Both the model name and the
+      # pin go into the key, so changing either starts a fresh cache instead
+      # of restoring stale files that the post step would never re-save. No
+      # restore-keys for the same reason.
       - name: Model cache key
         id: model-key
         if: steps.guard.outputs.needs_embeddings == 'true'

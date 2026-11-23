@@ -23,6 +23,14 @@ def load(path: Path):
         return None
 
 
+def expected_embedding_version() -> str | None:
+    """The `version` in compute-embeddings.py's SPEC, read as text because
+    that script imports torch and this one must stay stdlib-only."""
+    source = (Path(__file__).parent / "compute-embeddings.py").read_text()
+    match = re.search(r'^\s*version="([^"]+)"', source, re.MULTILINE)
+    return match.group(1) if match else None
+
+
 def slugify(name: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower().strip())
     return slug.strip("-")
@@ -37,6 +45,10 @@ def main() -> int:
 
     emb_doc = load(DATA / "embeddings.json") or {}
     embeddings = emb_doc.get("embeddings", {})
+    # Embeddings from another model version get recomputed wholesale by
+    # compute-embeddings.py, so they count as missing here.
+    if emb_doc.get("model_version") != expected_embedding_version():
+        embeddings = {}
 
     plants_doc = load(DATA / "plants.json") or {}
     plants = plants_doc.get("plants", [])
