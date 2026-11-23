@@ -8,4 +8,4 @@ requests
 torch
 torchvision
 open_clip_torch
-pybioclip
+pybioclip==2.1.6

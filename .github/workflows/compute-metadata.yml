@@ -28,9 +28,13 @@ jobs:
     if: github.actor != 'github-actions[bot]' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
+      # Check out the branch head, not the triggering commit: a run that
+      # waited in the concurrency queue must start from the previous run's
+      # bot commit, or it would redo that work and conflict with it.
       - uses: actions/checkout@v4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          ref: ${{ github.ref }}
 
       - name: Check for pending work
         id: guard
@@ -71,22 +75,61 @@ jobs:
           uv venv .venv --python "${{ steps.setup-python.outputs.python-path }}"
           uv pip install --python .venv/bin/python -r scripts/requirements.txt
 
-      - name: Cache HuggingFace + bioclip weights
+      # The metadata script needs no model weights and mostly waits on the
+      # enrichment APIs, so it starts here, in the background, and runs while
+      # the ~3.6 GB model cache below restores. Background processes outlive
+      # the step that started them; "Wait for image metadata" collects it.
+      # It must finish before the embeddings step, since both write pics.json.
+      - name: Start image metadata + species enrichment
+        if: steps.guard.outputs.needs_metadata == 'true'
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          # `|| status=$?` keeps bash -e from exiting the subshell before the
+          # status file is written, which would leave the wait step hanging.
+          (
+            status=0
+            .venv/bin/python scripts/compute-image-metadata.py > "$RUNNER_TEMP/metadata.log" 2>&1 || status=$?
+            echo "$status" > "$RUNNER_TEMP/metadata.status"
+          ) &
+
+      # The cache holds the embedding model named in compute-embeddings.py
+      # plus whatever classifier model and Tree-of-Life label files the
+      # pinned pybioclip defaults to (BioCLIP 2 and TreeOfLife-200M as of
+      # 2.1.6). Both go into the key, so changing either starts a fresh cache
+      # instead of restoring stale weights that the post step would never
+      # re-save. No restore-keys for the same reason.
+      - name: Model cache key
+        id: model-key
+        if: steps.guard.outputs.needs_embeddings == 'true'
+        run: |
+          emb=$(sed -n 's/.*hf_name="hf-hub:\([^"]*\)".*/\1/p' scripts/compute-embeddings.py | tr '/' '_')
+          tol=$(tr -d '\r' < scripts/requirements.txt | sed -n 's/^pybioclip==//p')
+          [ -n "$emb" ] || { echo "No hf-hub model name found in scripts/compute-embeddings.py" >&2; exit 1; }
+          [ -n "$tol" ] || { echo "pybioclip must be pinned as pybioclip==X.Y.Z in scripts/requirements.txt" >&2; exit 1; }
+          echo "key=${{ runner.os }}-models-$emb-pybioclip-$tol" >> "$GITHUB_OUTPUT"
+
+      # Both models and the label files load through the Hugging Face hub,
+      # so that cache is the only one needed. The xet directory is hf_xet's
+      # download chunk cache, which loading never reads.
+      - name: Cache model weights
         if: steps.guard.outputs.needs_embeddings == 'true'
         uses: actions/cache@v4
         with:
           path: |
             ~/.cache/huggingface
-            ~/.cache/torch
-            ~/.cache/clip
-            ~/.local/share/bioclip
-          key: ${{ runner.os }}-models-bioclip-v2
-          restore-keys: |
-            ${{ runner.os }}-models-
+            !~/.cache/huggingface/xet
+          key: ${{ steps.model-key.outputs.key }}
 
-      - name: Compute image metadata + species enrichment
+      - name: Wait for image metadata
         if: steps.guard.outputs.needs_metadata == 'true'
-        run: .venv/bin/python scripts/compute-image-metadata.py
+        timeout-minutes: 30
+        run: |
+          while [ ! -f "$RUNNER_TEMP/metadata.status" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/metadata.log"
+          status=$(cat "$RUNNER_TEMP/metadata.status")
+          echo "compute-image-metadata.py exit: $status"
+          exit "$status"
 
       - name: Compute BioCLIP embeddings
         if: steps.guard.outputs.needs_embeddings == 'true'
