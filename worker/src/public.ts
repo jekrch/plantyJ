@@ -31,7 +31,12 @@ export interface PublicEnv {
  *   GET /public/file/{fileId}?m={manifest} -> a bundle or image referenced by it
  *
  * Abuse guard: /public/file only serves fileIds actually listed in the named
- * manifest (or the manifest itself), so it can't be used as an open Drive CDN.
+ * manifest (or the manifest itself). The caller picks the manifest, though, so
+ * that alone doesn't stop someone pointing this at their own shared Drive
+ * file. What does: every file is served only as the type its role calls for
+ * (JSON for manifests and bundles, raster images for images), checked against
+ * Drive's content-type, with nosniff and a sandboxing CSP on every response.
+ * An attacker's HTML or SVG is refused rather than rendered on this origin.
  */
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
@@ -47,12 +52,43 @@ const IMMUTABLE_TTL = 31536000; // image bytes for a fileId never change
 // what keeps KV reads far under the free-tier daily cap under real traffic.
 const USERNAME_TTL = 300;
 
+// Sent on every response. nosniff stops a browser second-guessing the declared
+// type; the CSP means that even if something renderable slipped through, it
+// would run with no script, no subresources and an opaque origin.
+const SAFETY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "Content-Security-Policy": "default-src 'none'; sandbox",
+};
+
 const CORS: Record<string, string> = {
+  ...SAFETY_HEADERS,
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Authorization, Content-Type",
   "Access-Control-Max-Age": "86400",
 };
+
+// Bumped when what the proxy will serve changes, so responses cached under the
+// old rules (up to a year for images) are never served again. v2: content-type
+// allowlist + safety headers.
+const CACHE_VERSION = "2";
+
+/** What a proxied file is for, which decides the only types it may be. */
+export type FileKind = "json" | "image";
+
+// Raster formats only: SVG is an image/* type that can carry script. The app
+// re-encodes every upload to JPEG; the rest are headroom.
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
+
+/**
+ * The bare media type to serve a file as, or null if Drive's `content-type`
+ * isn't one a file of this kind may be.
+ */
+export function servableType(contentType: string | null, kind: FileKind): string | null {
+  const type = (contentType ?? "").split(";")[0].trim().toLowerCase();
+  if (kind === "json") return type === "application/json" ? type : null;
+  return IMAGE_TYPES.has(type) ? type : null;
+}
 
 interface Manifest {
   data?: Record<string, string>;
@@ -83,8 +119,13 @@ async function loadManifest(manifestId: string, env: PublicEnv): Promise<Manifes
   const res = await fetch(driveMediaUrl(manifestId, env), {
     cf: { cacheEverything: true, cacheTtl: MANIFEST_TTL },
   });
-  if (!res.ok) return null;
-  return (await res.json()) as Manifest;
+  if (!res.ok || !servableType(res.headers.get("content-type"), "json")) return null;
+  try {
+    const m = (await res.json()) as unknown;
+    return m && typeof m === "object" && !Array.isArray(m) ? (m as Manifest) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -96,10 +137,14 @@ async function serveFile(
   env: PublicEnv,
   ctx: { waitUntil: (p: Promise<unknown>) => void },
   fileId: string,
+  kind: FileKind,
   ttl: number,
 ): Promise<Response> {
   const cache = caches.default;
-  const cached = await cache.match(request);
+  const cacheUrl = new URL(request.url);
+  cacheUrl.searchParams.set("_cv", CACHE_VERSION);
+  const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
+  const cached = await cache.match(cacheKey);
   if (cached) return cached;
 
   const upstream = await fetch(driveMediaUrl(fileId, env));
@@ -112,12 +157,18 @@ async function serveFile(
     });
   }
 
+  const type = servableType(upstream.headers.get("content-type"), kind);
+  if (!type) {
+    // Not something a garden publishes. Drop the body unread and refuse.
+    await upstream.body?.cancel();
+    return new Response("Unsupported file type", { status: 415, headers: CORS });
+  }
+
   const headers = new Headers(CORS);
-  const ct = upstream.headers.get("content-type");
-  if (ct) headers.set("content-type", ct);
+  headers.set("content-type", type);
   headers.set("cache-control", `public, max-age=${ttl}${ttl >= IMMUTABLE_TTL ? ", immutable" : ""}`);
   const resp = new Response(upstream.body, { status: 200, headers });
-  ctx.waitUntil(cache.put(request, resp.clone()));
+  ctx.waitUntil(cache.put(cacheKey, resp.clone()));
   return resp;
 }
 
@@ -253,7 +304,7 @@ export async function handlePublicProxy(
   if (manifestMatch) {
     const id = decodeURIComponent(manifestMatch[1]);
     if (!isDriveId(id)) return new Response("Bad id", { status: 400, headers: CORS });
-    return serveFile(request, env, ctx, id, MANIFEST_TTL);
+    return serveFile(request, env, ctx, id, "json", MANIFEST_TTL);
   }
 
   const fileMatch = url.pathname.match(/^\/public\/file\/([^/]+)$/);
@@ -273,7 +324,9 @@ export async function handlePublicProxy(
     }
     // Data bundles get the short TTL (they change on edit); images are immutable.
     const isBundle = Object.values(manifest.data ?? {}).includes(fileId) || fileId === manifestId;
-    return serveFile(request, env, ctx, fileId, isBundle ? MANIFEST_TTL : IMMUTABLE_TTL);
+    return isBundle
+      ? serveFile(request, env, ctx, fileId, "json", MANIFEST_TTL)
+      : serveFile(request, env, ctx, fileId, "image", IMMUTABLE_TTL);
   }
 
   return new Response("Not found", { status: 404, headers: CORS });
