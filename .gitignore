@@ -4,15 +4,8 @@ dist/
 *.tsbuildinfo
 public/sw.js
 /.claude
-# docs/ holds plans and working notes; only the public guides the README
-# links to are tracked. Anything new here stays local unless listed below.
-/docs/*
-!/docs/SITE_GUIDE.md
-!/docs/TELEGRAM_BOT.md
-!/docs/DATA_PIPELINE.md
-!/docs/AGENT.md
-!/docs/WORKER_DESIGN.md
-!/docs/screenshots/
+# Plans and working notes (Claude and development docs) live here, untracked.
+/docs/dev/
 
 # Python
 __pycache__/
