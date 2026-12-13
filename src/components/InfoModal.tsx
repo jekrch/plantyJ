@@ -322,6 +322,15 @@ function InfoModalContent({
           <div className="flex items-center gap-2">
             <Sprout size={16} strokeWidth={1.5} className="stroke-accent" />
             <h2 className="font-display text-sm tracking-tight text-ink">PlantyJ</h2>
+            <a
+              href="https://github.com/jekrch/plantyJ/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[10px] font-mono text-ink-faint hover:text-accent transition-colors"
+              title="Release notes"
+            >
+              v1.0
+            </a>
           </div>
           <button
             onClick={handleClose}

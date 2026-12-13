@@ -1,4 +1,5 @@
 # PlantyJ :seedling:
+![Version](https://img.shields.io/badge/version-1.0-blue)
 [![Deploy frontend to GitHub Pages](https://github.com/jekrch/plantyJ/actions/workflows/deploy-frontend.yml/badge.svg)](https://github.com/jekrch/plantyJ/actions/workflows/deploy-frontend.yml)
 
 
