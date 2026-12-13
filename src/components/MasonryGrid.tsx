@@ -38,6 +38,19 @@ function staggerStep(x: number, y: number, colWidth: number) {
   return Math.min(col + down, STAGGER_MAX);
 }
 
+// Positions are computed for every organism (masonry is sequential — a card's
+// column depends on the heights left by all the cards before it, and the full
+// pass is what gives an honest scrollbar). Mounting them is the expensive part,
+// so only items within this band of the viewport are rendered. That is what
+// lets the wall re-pack every frame behind an opening menu: each pass touches
+// the ~25 cards near the screen rather than the whole garden.
+//
+// RENDER_MARGIN is generous so a card mounts (and its lazy image starts) well
+// before it scrolls into view. SCROLL_BUCKET quantizes scroll so the window is
+// recomputed every ~300px rather than every scroll event.
+const RENDER_MARGIN = 2400;
+const SCROLL_BUCKET = 300;
+
 function getColumnCount() {
   if (typeof window === "undefined") return 3;
   const w = window.innerWidth;
@@ -490,6 +503,13 @@ export default function MasonryGrid({
     return m;
   }, [zones]);
 
+  // Depends only on the order, not on geometry, so it is worked out once per
+  // sort rather than on every frame of a menu's expand.
+  const monthMarkers = useMemo(
+    () => computeMonthMarkers(organisms, sortMode),
+    [organisms, sortMode],
+  );
+
   const layout = useCallback(() => {
     if (!containerRef.current) return;
     const cc = getColumnCount();
@@ -507,7 +527,6 @@ export default function MasonryGrid({
       initialHeights[lastCol] = sortRef.current.offsetHeight + GAP;
     }
 
-    const monthMarkers = computeMonthMarkers(organisms, sortMode);
     const result = computeLayout(organisms, cc, containerWidth, initialHeights, monthMarkers);
 
     const fillers = result.items.filter((i): i is PlacedFiller => i.kind === "filler");
@@ -530,7 +549,41 @@ export default function MasonryGrid({
     requestAnimationFrame(() => {
       window.dispatchEvent(new CustomEvent("masonry-layout"));
     });
-  }, [organisms, sortMode]);
+  }, [organisms, monthMarkers]);
+
+  // Scroll position expressed in container coordinates, quantized to
+  // SCROLL_BUCKET. Derived from the live rect each time, so it stays correct
+  // even if the content above the grid changes height.
+  const [viewport, setViewport] = useState(() => ({
+    bucket: 0,
+    height: typeof window === "undefined" ? 800 : window.innerHeight,
+  }));
+
+  useLayoutEffect(() => {
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const el = containerRef.current;
+      if (!el) return;
+      const bucket = Math.floor(-el.getBoundingClientRect().top / SCROLL_BUCKET);
+      const height = window.innerHeight;
+      setViewport((prev) =>
+        prev.bucket === bucket && prev.height === height ? prev : { bucket, height },
+      );
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
+
+    measure();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
 
   const prevOrganismIdsRef = useRef<string>("");
   useEffect(() => {
@@ -550,8 +603,26 @@ export default function MasonryGrid({
     return () => window.removeEventListener("resize", layout);
   }, [layout]);
 
+  // The disclosure controls grow their box for the whole 200ms of their expand,
+  // so this fires once per frame and the grid re-packs continuously behind them.
+  // That continuity is the point: fillers collapse smoothly and cards flow
+  // between columns in a way no single transition can express. It is affordable
+  // because a pass is O(n) and only repaints the windowed items. Only a change
+  // of height re-packs, since height is all the pass reads from these two;
+  // window resizes have their own listener above.
   useEffect(() => {
-    const observer = new ResizeObserver(() => layout());
+    const heights = new WeakMap<Element, number>();
+    const observer = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const entry of entries) {
+        const h = entry.contentRect.height;
+        if (heights.get(entry.target) !== h) {
+          heights.set(entry.target, h);
+          changed = true;
+        }
+      }
+      if (changed) layout();
+    });
     if (filterRef.current) observer.observe(filterRef.current);
     if (sortRef.current) observer.observe(sortRef.current);
     return () => observer.disconnect();
@@ -648,6 +719,20 @@ export default function MasonryGrid({
     return top?.organism.id ?? null;
   }, [placed]);
 
+  // The tour's card is kept mounted wherever the reader has scrolled, so its
+  // spotlight always has something to find.
+  const visible = useMemo(() => {
+    if (placed.length === 0) return placed;
+    const viewTop = viewport.bucket * SCROLL_BUCKET;
+    const min = viewTop - RENDER_MARGIN;
+    const max = viewTop + viewport.height + RENDER_MARGIN;
+    return placed.filter((item) => {
+      if (item.kind === "panel" && item.organism.id === tourCardId) return true;
+      const h = item.kind === "panel" ? getOrganismHeight(item.organism, item.w) : item.h;
+      return item.y + h >= min && item.y <= max;
+    });
+  }, [placed, viewport, tourCardId]);
+
   return (
     <>
       <div ref={containerRef} className="relative" style={{ height: `${totalHeight}px` }}>
@@ -680,7 +765,7 @@ export default function MasonryGrid({
           </div>
         )}
 
-        {placed.map((item) => {
+        {visible.map((item) => {
           if (item.kind === "month") {
             return (
               <div
