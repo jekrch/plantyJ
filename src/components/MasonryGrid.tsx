@@ -2,7 +2,10 @@ import { useRef, useState, useCallback, useEffect, useLayoutEffect, useMemo } fr
 import type { CSSProperties } from "react";
 import type { AIAnalysis, Annotation, Organism, Species, Zone } from "../types";
 import type { SortMode } from "../utils/sorting";
-import { computeMonthMarkers } from "../utils/sorting";
+import { computeMonthMarkers, loadPicMetadata } from "../utils/sorting";
+import { placeholderColor } from "../utils/color";
+import { planFlip, type Point } from "../utils/flip";
+import { DUR, EASE, prefersReducedMotion } from "../motion";
 import type { Filters } from "../utils/filtering";
 import { removedComboKey } from "../utils/removed";
 import OrganismCard from "./OrganismCard";
@@ -31,6 +34,8 @@ const MONTH_HEADER_ASPECT = 6.5;
  */
 const STAGGER_BAND = 420;
 const STAGGER_MAX = 5;
+
+const noop = () => {};
 
 function staggerStep(x: number, y: number, colWidth: number) {
   const col = colWidth > 0 ? Math.round(x / (colWidth + GAP)) : 0;
@@ -483,7 +488,55 @@ export default function MasonryGrid({
   onOrganismPositions,
   onOpenOrganism,
 }: MasonryGridProps) {
+  // Each card's muted dominant colour, painted under the photo until it loads.
+  // The metadata file is shared with the colour sort and cached there.
+  const [placeholders, setPlaceholders] = useState<Map<string, string>>(() => new Map());
+  useEffect(() => {
+    let cancelled = false;
+    loadPicMetadata().then((meta) => {
+      if (cancelled) return;
+      const map = new Map<string, string>();
+      for (const [id, m] of Object.entries(meta)) {
+        const c = placeholderColor(m.dominantColors);
+        if (c) map.set(id, c);
+      }
+      setPlaceholders(map);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // ── Animated reflow ───────────────────────────────────────────────────────
+  // When the set or order of cards changes (a filter, a sort), the cards
+  // travel to their new places rather than jumping there. Only that change is
+  // animated: the per-frame re-packs behind an expanding menu, and resizes,
+  // are left as they are.
+  const flipArmedRef = useRef(false);
+  const flipSnapshotRef = useRef<{ pos: Map<string, Point>; items: Map<string, PlacedOrganism> } | null>(
+    null,
+  );
+  const renderedRef = useRef<PlacedItem[]>([]);
+  const [ghosts, setGhosts] = useState<{ item: PlacedOrganism; at: Point }[]>([]);
+
+  const snapshotCards = useCallback(() => {
+    const pos = new Map<string, Point>();
+    const items = new Map<string, PlacedOrganism>();
+    const c = containerRef.current;
+    if (!c) return { pos, items };
+    const cr = c.getBoundingClientRect();
+    c.querySelectorAll<HTMLElement>("[data-flip-key]").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      pos.set(el.dataset.flipKey!, { x: r.left - cr.left, y: r.top - cr.top });
+    });
+    for (const item of renderedRef.current) {
+      if (item.kind === "panel") items.set(item.organism.id, item);
+    }
+    return { pos, items };
+  }, []);
+
   const filterRef = useRef<HTMLDivElement>(null);
   const sortRef = useRef<HTMLDivElement>(null);
   const [placed, setPlaced] = useState<PlacedItem[]>([]);
@@ -528,6 +581,12 @@ export default function MasonryGrid({
     }
 
     const result = computeLayout(organisms, cc, containerWidth, initialHeights, monthMarkers);
+
+    // A filter or sort is about to move the cards: note where each one is on
+    // screen now, mid-animation included, before the new positions land.
+    if (flipArmedRef.current && !flipSnapshotRef.current) {
+      flipSnapshotRef.current = snapshotCards();
+    }
 
     const fillers = result.items.filter((i): i is PlacedFiller => i.kind === "filler");
     for (const f of fillers) {
@@ -592,6 +651,14 @@ export default function MasonryGrid({
       prevOrganismIdsRef.current = ids;
       stampCacheRef.current.clear();
     }
+  }, [organisms]);
+
+  // Arm the reflow animation when the cards themselves change, but not on the
+  // first fill: that's the wall's arrival, which App plays.
+  const placedCountRef = useRef(0);
+  placedCountRef.current = placed.length;
+  useLayoutEffect(() => {
+    if (placedCountRef.current > 0) flipArmedRef.current = true;
   }, [organisms]);
 
   // Before paint, not after: otherwise a freshly mounted wall paints one empty
@@ -733,6 +800,81 @@ export default function MasonryGrid({
     });
   }, [placed, viewport, tourCardId]);
 
+  renderedRef.current = visible;
+
+  // Play the reflow: runs after the commit that applied the new layout, before
+  // paint, so the first frame already shows each card at its old place.
+  useLayoutEffect(() => {
+    const snap = flipSnapshotRef.current;
+    if (!snap || !flipArmedRef.current) return;
+    flipArmedRef.current = false;
+    flipSnapshotRef.current = null;
+    const c = containerRef.current;
+    if (!c || snap.pos.size === 0 || prefersReducedMotion()) return;
+
+    const cards = new Map<string, HTMLElement>();
+    c.querySelectorAll<HTMLElement>("[data-flip-key]").forEach((el) => {
+      // Stop any reflow still in flight; the snapshot already caught where it was.
+      el.getAnimations().forEach((a) => a.id === "flip" && a.cancel());
+      cards.set(el.dataset.flipKey!, el);
+    });
+    const cr = c.getBoundingClientRect();
+    const after = new Map<string, Point>();
+    for (const [key, el] of cards) {
+      const r = el.getBoundingClientRect();
+      after.set(key, { x: r.left - cr.left, y: r.top - cr.top });
+    }
+
+    const plan = planFlip(snap.pos, after, window.innerHeight * 1.2);
+    const viewTop = -cr.top;
+
+    for (const { key, dx, dy } of plan.moves) {
+      const a = cards.get(key)!.animate(
+        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
+        { duration: DUR.slow, easing: EASE.inOut },
+      );
+      a.id = "flip";
+    }
+    // Newcomers rise in behind the travellers, in the wall's diagonal order
+    // counted from the top of the screen rather than the top of the page.
+    for (const key of plan.enters) {
+      const el = cards.get(key)!;
+      const p = after.get(key)!;
+      const step = Math.min(
+        Math.round(p.x / (colWidth + GAP || 1)) + Math.max(0, Math.floor((p.y - viewTop) / STAGGER_BAND)),
+        STAGGER_MAX,
+      );
+      const a = el.animate(
+        [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
+        { duration: DUR.base + 60, easing: EASE.outSoft, delay: 120 + step * 15, fill: "backwards" },
+      );
+      a.id = "flip";
+    }
+    // Fillers and month stamps are re-packed, not moved: fade them in once the
+    // cards have mostly settled.
+    c.querySelectorAll<HTMLElement>("[data-flip-filler]").forEach((el) => {
+      el.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: DUR.base,
+        easing: "ease-out",
+        delay: DUR.slow * 0.6,
+        fill: "backwards",
+      });
+    });
+
+    const leaving = plan.exits
+      .map((key) => ({ item: snap.items.get(key), at: snap.pos.get(key)! }))
+      .filter((g): g is { item: PlacedOrganism; at: Point } => !!g.item);
+    if (leaving.length > 0) setGhosts(leaving);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placed]);
+
+  // Cards that left the wall linger just long enough to fade out where they were.
+  useEffect(() => {
+    if (ghosts.length === 0) return;
+    const t = setTimeout(() => setGhosts([]), DUR.fast + 40);
+    return () => clearTimeout(t);
+  }, [ghosts]);
+
   return (
     <>
       <div ref={containerRef} className="relative" style={{ height: `${totalHeight}px` }}>
@@ -770,6 +912,7 @@ export default function MasonryGrid({
             return (
               <div
                 key={item.key}
+                data-flip-filler
                 className="absolute wall-card"
                 style={
                   {
@@ -795,6 +938,7 @@ export default function MasonryGrid({
             return (
               <div
                 key={item.key}
+                data-flip-filler
                 className="absolute wall-card"
                 style={
                   {
@@ -818,6 +962,7 @@ export default function MasonryGrid({
             return (
               <div
                 key={item.key}
+                data-flip-filler
                 className="absolute wall-card pointer-events-none"
                 style={
                   {
@@ -840,6 +985,7 @@ export default function MasonryGrid({
           return (
             <div
               key={item.organism.id}
+              data-flip-key={item.organism.id}
               data-tour={item.organism.id === tourCardId ? "card" : undefined}
               className="absolute wall-card"
               style={
@@ -853,6 +999,7 @@ export default function MasonryGrid({
             >
               <OrganismCard
                 organism={item.organism}
+                placeholder={placeholders.get(item.organism.id)}
                 zoneNameByCode={zoneNameByCode}
                 removed={
                   removedSet?.has(
@@ -866,6 +1013,23 @@ export default function MasonryGrid({
             </div>
           );
         })}
+        {ghosts.map(({ item, at }) => (
+          <div
+            key={`ghost-${item.organism.id}`}
+            aria-hidden
+            className="absolute wall-ghost pointer-events-none"
+            style={{ left: `${at.x}px`, top: `${at.y}px`, width: `${item.w}px` }}
+          >
+            <OrganismCard
+              organism={item.organism}
+              zoneNameByCode={zoneNameByCode}
+              placeholder={placeholders.get(item.organism.id)}
+              selected={false}
+              onSelect={noop}
+              onOpen={noop}
+            />
+          </div>
+        ))}
       </div>
       <FooterRoots />
     </>

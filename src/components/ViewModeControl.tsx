@@ -10,6 +10,9 @@ import {
   Share2,
   TreeDeciduous,
 } from "lucide-react";
+import MenuPanel from "./MenuPanel";
+import { markStepDirection } from "../viewTransition";
+import { imageSrc } from "../data/source";
 
 export type ViewMode = "gallery" | "plant" | "zone" | "tree" | "web";
 
@@ -95,6 +98,29 @@ export default function ViewModeControl({
     onChange(next, keep);
   };
 
+  // Warm the hero photos either side of the current plant, so a step with the
+  // arrows slides onto a picture that's already there rather than one that
+  // fades in after the slide has finished. (The hero is the plant's newest
+  // pic, as in SpotlightView.)
+  useEffect(() => {
+    if (mode !== "plant" || !subjectCode || plantOptions.length < 2) return;
+    const i = plantOptions.findIndex((o) => o.code === subjectCode);
+    if (i < 0) return;
+    const n = plantOptions.length;
+    for (const code of new Set([plantOptions[(i + 1) % n].code, plantOptions[(i - 1 + n) % n].code])) {
+      let newest: Organism | null = null;
+      for (const o of organisms) {
+        if (o.shortCode !== code) continue;
+        if (!newest || new Date(o.addedAt).getTime() > new Date(newest.addedAt).getTime()) newest = o;
+      }
+      if (newest) {
+        const img = new Image();
+        img.decoding = "async";
+        img.src = imageSrc(newest.image);
+      }
+    }
+  }, [mode, subjectCode, plantOptions, organisms]);
+
   const hasSubject = mode === "plant" || mode === "zone";
   const activeOptions = mode === "plant" ? plantOptions : mode === "zone" ? zoneOptions : [];
   const activeOption =
@@ -150,6 +176,7 @@ function SubjectPicker({
     if (!canStep) return;
     const base = currentIndex >= 0 ? currentIndex : 0;
     const next = (base + delta + options.length) % options.length;
+    markStepDirection(delta > 0 ? 1 : -1);
     onChange(options[next].code);
   };
 
@@ -185,7 +212,7 @@ function ArrowBtn({
       onClick={onClick}
       disabled={!enabled}
       aria-label={direction === "prev" ? "Previous" : "Next"}
-      className={`flex items-center justify-center h-9 w-9 rounded-md bg-surface-raised ring-1 ring-inset ring-white/5 transition-all ${
+      className={`flex items-center justify-center h-9 w-9 rounded-md bg-surface-raised ring-1 ring-inset ring-white/5 transition-[color,box-shadow,transform] ${
         enabled
           ? "text-ink-muted hover:text-accent hover:ring-accent/40 active:scale-95"
           : "text-ink-faint/30 cursor-not-allowed"
@@ -333,14 +360,14 @@ function SegmentedControl({
                 }}
                 type="button"
                 onClick={() => onSelect(key)}
-                className={`group relative flex items-center gap-2 px-4 py-2.5 font-display text-[11px] tracking-[0.18em] uppercase transition-colors duration-200 ${
+                className={`press group relative flex items-center gap-2 px-4 py-2.5 font-display text-[11px] tracking-[0.18em] uppercase ${
                   isActive ? "text-accent" : "text-ink-muted/70 hover:text-ink"
                 }`}
               >
                 <Icon
                   size={13}
                   strokeWidth={1.5}
-                  className={`transition-all duration-300 ${
+                  className={`transition-[opacity,scale] duration-300 ${
                     isActive ? "scale-105" : "opacity-70 group-hover:opacity-100"
                   }`}
                 />
@@ -410,7 +437,7 @@ function SubjectDropdown({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center justify-between gap-2 px-3 h-9 rounded-md bg-surface-raised ring-1 ring-inset ring-white/5 hover:ring-accent/40 transition-all text-xs font-display tracking-wide text-ink min-w-56 sm:min-w-64"
+        className="press flex items-center justify-between gap-2 px-3 h-9 rounded-md bg-surface-raised ring-1 ring-inset ring-white/5 hover:ring-accent/40 transition-[box-shadow,transform] text-xs font-display tracking-wide text-ink min-w-56 sm:min-w-64"
       >
         <span className="flex items-center gap-2 min-w-0">
           <ModeIcon size={13} strokeWidth={1.5} className="text-accent shrink-0" />
@@ -418,46 +445,49 @@ function SubjectDropdown({
         </span>
         <ChevronDown
           size={14}
-          className={`text-ink-faint transition-transform shrink-0 ${open ? "rotate-180" : ""}`}
+          className={`text-ink-faint transition-transform duration-(--dur-base) ease-out-glide shrink-0 ${open ? "rotate-180" : ""}`}
         />
       </button>
 
-      {open && (
-        <div className="absolute z-30 mt-1.5 left-0 right-0 sm:right-auto sm:min-w-full max-h-[60vh] overflow-y-auto thin-scroll rounded-md bg-surface-raised ring-1 ring-inset ring-white/10 shadow-lg shadow-black/40 py-1">
-          {options.length === 0 && (
-            <div className="px-3 py-2 text-[11px] text-ink-faint">No options</div>
-          )}
-          {options.map((opt) => {
-            const active = opt.code === value;
-            return (
-              <button
-                key={opt.code}
-                type="button"
-                onClick={() => {
-                  onChange(opt.code);
-                  setOpen(false);
-                }}
-                className={`w-full flex items-center justify-between gap-3 px-3 py-1.5 text-left text-[11px] transition-colors ${
-                  active
-                    ? "text-accent bg-accent/5"
-                    : "text-ink-muted hover:text-ink hover:bg-white/5"
-                }`}
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  {active && (
-                    <span className="inline-block w-1 h-1 rounded-full bg-accent shrink-0" />
-                  )}
-                  <span className={`truncate font-display ${capitalize ? "capitalize" : ""}`}>
-                    {opt.label}
-                  </span>
-                  <span className="text-accent/70 text-[10px] font-mono shrink-0">{opt.code}</span>
+      <MenuPanel
+        open={open}
+        stagger
+        origin="top center"
+        className="absolute z-30 mt-1.5 left-0 right-0 sm:right-auto sm:min-w-full max-h-[60vh] overflow-y-auto thin-scroll rounded-md bg-surface-raised ring-1 ring-inset ring-white/10 shadow-lg shadow-black/40 py-1"
+      >
+        {options.length === 0 && (
+          <div className="px-3 py-2 text-[11px] text-ink-faint">No options</div>
+        )}
+        {options.map((opt) => {
+          const active = opt.code === value;
+          return (
+            <button
+              key={opt.code}
+              type="button"
+              onClick={() => {
+                onChange(opt.code);
+                setOpen(false);
+              }}
+              className={`w-full flex items-center justify-between gap-3 px-3 py-1.5 text-left text-[11px] transition-colors ${
+                active
+                  ? "text-accent bg-accent/5"
+                  : "text-ink-muted hover:text-ink hover:bg-white/5"
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                {active && (
+                  <span className="inline-block w-1 h-1 rounded-full bg-accent shrink-0" />
+                )}
+                <span className={`truncate font-display ${capitalize ? "capitalize" : ""}`}>
+                  {opt.label}
                 </span>
-                <span className="text-[10px] font-mono text-ink-faint shrink-0">{opt.count}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+                <span className="text-accent/70 text-[10px] font-mono shrink-0">{opt.code}</span>
+              </span>
+              <span className="text-[10px] font-mono text-ink-faint shrink-0">{opt.count}</span>
+            </button>
+          );
+        })}
+      </MenuPanel>
     </div>
   );
 }

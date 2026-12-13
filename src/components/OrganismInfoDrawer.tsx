@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ExternalLink, Leaf, Pencil, Trash2 } from "lucide-react";
 import type {
   AIAnalysis,
@@ -20,8 +20,12 @@ import { ConservationStatus } from "./ConservationStatus";
 import { ModelAttribution } from "./ModelAttribution";
 import { PhenologyStrip } from "./PhenologyStrip";
 import { TabBtn } from "./TreeView/CtrlBtn";
+import TabIndicator from "./TabIndicator";
+import { useTabTransition } from "../hooks/useTabTransition";
 import { RelationsSubgraph } from "./TreeView/RelationsSubgraph";
 import type { RelationshipsData } from "../hooks/useRelationships";
+import { Presence } from "./Sheet";
+import { EASE } from "../motion";
 
 export type { AIAnalysis, AIVerdict };
 
@@ -112,6 +116,8 @@ interface TaxonomyRow {
   matchingShortCodes: string[];
 }
 
+const DRAWER_TABS = ["info", "web"] as const;
+
 export default function OrganismInfoDrawer({
   open,
   organism,
@@ -133,6 +139,9 @@ export default function OrganismInfoDrawer({
   const [descExpanded, setDescExpanded] = useState(false);
   const [expandedRank, setExpandedRank] = useState<keyof SpeciesTaxonomy | null>(null);
   const [tab, setTab] = useState<"info" | "web">("info");
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const tabT = useTabTransition(tab, DRAWER_TABS);
+  const shown = tabT.shown;
   const [editing, setEditing] = useState(false);
 
   useEffect(() => {
@@ -339,10 +348,12 @@ export default function OrganismInfoDrawer({
         transform,
         opacity: closing ? 0 : 1,
         transition: closing
-          ? "opacity 0.25s ease-out"
+          ? `opacity 250ms ${EASE.inQuick}`
           : slideDir
-            ? "transform 0.28s cubic-bezier(0.2, 0, 0, 1)"
-            : "transform 0.35s cubic-bezier(0.25, 0.1, 0.25, 1)",
+            ? `transform 280ms ${EASE.outGlide}`
+            : show
+              ? `transform 380ms ${EASE.outExpo}`
+              : `transform 260ms ${EASE.inQuick}`,
         pointerEvents: show ? "auto" : "none",
       }}
       onClick={(e) => e.stopPropagation()}
@@ -352,14 +363,19 @@ export default function OrganismInfoDrawer({
         style={{
           opacity: show ? 1 : 0,
           transform: show ? "translateY(0)" : "translateY(12px)",
-          transition: "opacity 0.25s ease-out 0.15s, transform 0.25s ease-out 0.15s",
+          transition: `opacity 250ms ${EASE.outSoft} 150ms, transform 250ms ${EASE.outSoft} 150ms`,
         }}
       >
         {/* ── Tab strip — fixed, only when this organism has relationships ── */}
         {hasRelations && (
           <div className="shrink-0 px-6 pt-0 sm:px-10 sm:pt-0">
             <div className="max-w-lg lg:max-w-xl mx-auto w-full">
-              <div className="flex items-center gap-4 border-b border-white/10">
+              <div
+                ref={tabsRef}
+                role="tablist"
+                className="relative flex items-center gap-4 border-b border-white/10"
+              >
+                <TabIndicator containerRef={tabsRef} activeKey={tab} />
                 <TabBtn active={tab === "info"} onClick={() => setTab("info")}>
                   Info
                 </TabBtn>
@@ -376,7 +392,9 @@ export default function OrganismInfoDrawer({
 
         {/* ── Info tab — scrollable content ── */}
         <div
-          className={`flex-1 min-h-0 overflow-y-auto info-modal-scroll thin-scroll ${tab !== "info" ? "hidden" : ""}`}
+          className={`flex-1 min-h-0 overflow-y-auto info-modal-scroll thin-scroll ${shown !== "info" ? "hidden" : tabT.className}`}
+          style={tabT.style}
+          onAnimationEnd={tabT.onAnimationEnd}
         >
           <div className="px-6 py-6 sm:px-10 sm:py-8 space-y-5 max-w-lg lg:max-w-xl mx-auto w-full">
             {/* Organism identity */}
@@ -914,7 +932,11 @@ export default function OrganismInfoDrawer({
 
         {/* ── Web tab — relationship graph ── */}
         {hasRelations && relationships && (
-          <div className={`flex-1 min-h-0 flex flex-col ${tab !== "web" ? "hidden" : ""}`}>
+          <div
+            className={`flex-1 min-h-0 flex flex-col ${shown !== "web" ? "hidden" : tabT.className}`}
+            style={tabT.style}
+            onAnimationEnd={tabT.onAnimationEnd}
+          >
             <RelationsSubgraph
               centerCode={organism.shortCode}
               centerLabel={organismTitle(organism)}
@@ -930,7 +952,7 @@ export default function OrganismInfoDrawer({
         )}
       </div>
 
-      {editing && (
+      <Presence show={editing}>
         <Suspense fallback={null}>
           <EditEntrySheet
             organism={organism}
@@ -940,7 +962,7 @@ export default function OrganismInfoDrawer({
             onChanged={() => onEntryChanged?.()}
           />
         </Suspense>
-      )}
+      </Presence>
     </div>
   );
 }

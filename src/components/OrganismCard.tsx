@@ -4,6 +4,7 @@ import { Expand, Trash2 } from "lucide-react";
 import { organismTitle } from "../utils/display";
 import { imageTime } from "../utils/sorting";
 import { imageSrc } from "../data/source";
+import RevealImg from "./RevealImg";
 
 function formatPicTime(organism: Organism): string {
   const d = new Date(imageTime(organism));
@@ -19,6 +20,8 @@ interface Props {
   zoneNameByCode: Map<string, string>;
   /** This pic's plant+zone combo has been removed from the garden. */
   removed?: boolean;
+  /** Muted dominant colour shown until the photo arrives. */
+  placeholder?: string;
   /** This card is the one currently revealing its details overlay. */
   selected: boolean;
   /** Reveal this card's details (and hide any other card's). */
@@ -30,6 +33,7 @@ function OrganismCard({
   organism,
   zoneNameByCode,
   removed = false,
+  placeholder,
   selected,
   onSelect,
   onOpen,
@@ -69,13 +73,13 @@ function OrganismCard({
       } ${removed ? "ring-1 ring-inset ring-amber-500/50" : ""}`}
       onPointerUp={handlePointerUp}
     >
-      <div style={{ aspectRatio, width: "100%" }}>
-        <img
+      <div style={{ aspectRatio, width: "100%", backgroundColor: placeholder }}>
+        <RevealImg
           src={imgSrc}
           alt={titleLine}
           decoding="async"
           loading="lazy"
-          className={`block w-full ${removed ? "grayscale opacity-60" : ""}`}
+          className={`block w-full ${removed ? "grayscale [--reveal-opacity:0.6]" : ""}`}
           style={{ aspectRatio }}
           onError={(e) => {
             const el = e.currentTarget;
@@ -109,7 +113,7 @@ function OrganismCard({
             w-8 h-8 flex items-center justify-center
             rounded-md bg-black/50 backdrop-blur-sm
             text-white/70 hover:text-white hover:bg-black/70
-            transition-all duration-150 ease-out
+            transition-[color,background-color,scale] duration-150 ease-out
             focus:outline-none focus:ring-1 focus:ring-white/30
             active:scale-95
           "

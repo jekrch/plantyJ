@@ -5,6 +5,7 @@ import { organismTitle } from "../utils/display";
 import { isOrganismRemoved } from "../utils/removed";
 import { imageSrc, isWritable } from "../data/source";
 import { deleteOrganism, deleteZone } from "../data/mutations";
+import RevealImg from "./RevealImg";
 
 const DOUBLE_CLICK_DELAY = 400;
 const MOUSE_TOLERANCE = 20;
@@ -180,6 +181,17 @@ export default function SpotlightView({
     return null;
   }, [hero, kind, zones]);
 
+  // How this subject arrived, decided once when it mounts. A step through
+  // subjects is carried by the view transition's slide, and a thumbnail that
+  // morphed into the hero is already in place: either way the rise would play
+  // twice. This has to stick to the element: an animation switched off only
+  // for the length of the transition starts over when it's switched back on.
+  const arrival = useMemo(() => {
+    const root = document.documentElement.dataset;
+    return "vtStep" in root ? "stepped" : "vtShared" in root ? "morphed" : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, subjectCode]);
+
   if (items.length === 0 || !hero) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
@@ -195,11 +207,11 @@ export default function SpotlightView({
   // Keyed on the subject so moving to another plant or zone replays the
   // arrival (`.spotlight-rise` in index.css); picking a thumbnail doesn't.
   return (
-    <div key={`${kind}:${subjectCode}`} className="pt-3 pb-6">
+    <div key={`${kind}:${subjectCode}`} className="pt-3 pb-6" data-arrival={arrival ?? undefined}>
       <div className="flex flex-col items-center">
         <div className="w-full max-w-[420px] mx-auto">
           <div
-            className={`spotlight-rise relative rounded-sm overflow-hidden bg-surface-raised flex items-center justify-center w-full ${
+            className={`spotlight-rise vt-hero relative rounded-sm overflow-hidden bg-surface-raised flex items-center justify-center w-full ${
               heroOpensViewer ? "cursor-zoom-in" : "cursor-default"
             }`}
             style={{ height: "min(45vh, 360px)" }}
@@ -208,14 +220,14 @@ export default function SpotlightView({
             }}
             title={heroOpensViewer ? "Open in viewer" : undefined}
           >
-            <img
+            <RevealImg
               src={heroSrc}
               alt=""
               aria-hidden
               className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl brightness-50"
               draggable={false}
             />
-            <img
+            <RevealImg
               src={heroSrc}
               alt={heroTitle}
               className="relative z-10 block w-full h-full object-contain"
@@ -383,17 +395,17 @@ function Thumb({ item, index, active, removed, label, onSingleClick, onDoubleCli
       type="button"
       onPointerUp={handlePointerUp}
       title={item.kind === "plant" ? "Click to enlarge · double-click to open" : "Click to enlarge"}
-      className={`spotlight-thumb-in panel-item relative overflow-hidden rounded-sm bg-surface-raised group ring-1 ring-inset transition-all break-inside-avoid mb-1.5 block w-full ${
+      className={`spotlight-thumb-in panel-item relative overflow-hidden rounded-sm bg-surface-raised group ring-1 ring-inset transition-shadow break-inside-avoid mb-1.5 block w-full ${
         active ? "ring-accent/70" : "ring-white/5 hover:ring-accent/30"
       }`}
       style={{ aspectRatio: aspect, "--i": index } as CSSProperties}
     >
-      <img
+      <RevealImg
         src={imageSrc(item.image, 800)}
         alt={altText}
         loading="lazy"
         decoding="async"
-        className={`block w-full h-full object-cover ${removed ? "grayscale opacity-60" : ""}`}
+        className={`block w-full h-full object-cover ${removed ? "grayscale [--reveal-opacity:0.6]" : ""}`}
         draggable={false}
       />
       {removed && (

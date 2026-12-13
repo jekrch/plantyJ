@@ -52,6 +52,10 @@ import { getAccessToken } from "../data/googleAuth";
 import { resetGardenDescription } from "../data/gardenDescription";
 import { useAIFeaturesVisible } from "../hooks/useAIFeatures";
 import { requestTour } from "./GardenTour";
+import { Presence, SheetFrame } from "./Sheet";
+import { usePresence } from "../hooks/usePresence";
+import { presenceTransition } from "../motion";
+import MenuPanel from "./MenuPanel";
 
 /**
  * The account menu sits in the header on every page, so its heavier corners
@@ -60,12 +64,6 @@ import { requestTour } from "./GardenTour";
  */
 const AnalysisAIAssist = lazy(() => import("./AnalysisAIAssist"));
 
-// Entrance/exit feel matched to InfoModal and WelcomeModal for a consistent
-// polished modal treatment across the site.
-const ENTER_MS = 320;
-const EXIT_MS = 200;
-const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
-const EASE_IN = "cubic-bezier(0.4, 0, 1, 1)";
 
 /** Human-readable byte size, e.g. 1536 -> "1.5 KB". */
 function formatBytes(n: number): string {
@@ -413,115 +411,117 @@ export default function SourceMenu() {
           </span>
         )}
       </button>
-      {open && (
-        <div className="absolute right-0 top-9 z-50 w-60 rounded-md border border-ink-faint/30 bg-surface shadow-xl py-1">
-          <p className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-widest text-ink-muted font-display">
-            Garden
-          </p>
-          {isPublicMode() && (
-            <>
-              <div className="mx-3 mb-1 flex items-start gap-1.5 rounded bg-accent/10 px-2 py-1.5 text-[11px] leading-relaxed text-ink-muted">
-                <Globe size={12} strokeWidth={1.75} className="mt-0.5 shrink-0 text-accent" />
-                <span>You're viewing a shared garden. Open your own below.</span>
-              </div>
-              <button className={optionCls} onClick={() => window.location.reload()}>
-                <span className="w-4">
-                  <RefreshCw size={13} />
-                </span>
-                Refresh for latest
-              </button>
-            </>
-          )}
-          <button className={optionCls} onClick={() => setSourceMode("static")}>
-            <span className="w-4">{mode === "static" && <Check size={14} />}</span>
-            Founder's garden (plantyj.com)
-          </button>
-          <button className={optionCls} onClick={() => setSourceMode("drive")}>
-            <span className="w-4">{mode === "drive" && <Check size={14} />}</span>
-            My garden (Google Drive)
-          </button>
-          {mode === "drive" && user && (
-            <>
-              <div className="my-1 border-t border-ink-faint/20" />
-              <div className="flex items-center gap-2 px-3 py-2">
-                {avatarEl(avatar, 32)}
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs text-ink" title={displayName}>
-                    {displayName}
+      <MenuPanel
+        open={open}
+        origin="top right"
+        className="absolute right-0 top-9 z-50 w-60 rounded-md border border-ink-faint/30 bg-surface shadow-xl py-1"
+      >
+        <p className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-widest text-ink-muted font-display">
+          Garden
+        </p>
+        {isPublicMode() && (
+          <>
+            <div className="mx-3 mb-1 flex items-start gap-1.5 rounded bg-accent/10 px-2 py-1.5 text-[11px] leading-relaxed text-ink-muted">
+              <Globe size={12} strokeWidth={1.75} className="mt-0.5 shrink-0 text-accent" />
+              <span>You're viewing a shared garden. Open your own below.</span>
+            </div>
+            <button className={optionCls} onClick={() => window.location.reload()}>
+              <span className="w-4">
+                <RefreshCw size={13} />
+              </span>
+              Refresh for latest
+            </button>
+          </>
+        )}
+        <button className={optionCls} onClick={() => setSourceMode("static")}>
+          <span className="w-4">{mode === "static" && <Check size={14} />}</span>
+          Founder's garden (plantyj.com)
+        </button>
+        <button className={optionCls} onClick={() => setSourceMode("drive")}>
+          <span className="w-4">{mode === "drive" && <Check size={14} />}</span>
+          My garden (Google Drive)
+        </button>
+        {mode === "drive" && user && (
+          <>
+            <div className="my-1 border-t border-ink-faint/20" />
+            <div className="flex items-center gap-2 px-3 py-2">
+              {avatarEl(avatar, 32)}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs text-ink" title={displayName}>
+                  {displayName}
+                </p>
+                {user.email && (
+                  <p className="truncate text-[11px] text-ink-muted" title={user.email}>
+                    {user.email}
                   </p>
-                  {user.email && (
-                    <p className="truncate text-[11px] text-ink-muted" title={user.email}>
-                      {user.email}
-                    </p>
-                  )}
-                </div>
-                {published && (
-                  <span
-                    className="shrink-0 text-accent"
-                    title="This garden is shared publicly"
-                    aria-label="Shared publicly"
-                  >
-                    <Globe size={13} strokeWidth={1.75} />
-                  </span>
                 )}
               </div>
-              <div className="my-1 border-t border-ink-faint/20" />
-              {aiVisible && (
-                <button
-                  className={optionCls}
-                  onClick={() => {
-                    setOpen(false);
-                    setAnalyzeOpen(true);
-                  }}
-                  disabled={busy !== null}
+              {published && (
+                <span
+                  className="shrink-0 text-accent"
+                  title="This garden is shared publicly"
+                  aria-label="Shared publicly"
                 >
-                  <span className="w-4">
-                    <FileText size={13} />
-                  </span>
-                  Draft analyses with a model
-                </button>
+                  <Globe size={13} strokeWidth={1.75} />
+                </span>
               )}
+            </div>
+            <div className="my-1 border-t border-ink-faint/20" />
+            {aiVisible && (
               <button
                 className={optionCls}
                 onClick={() => {
                   setOpen(false);
-                  requestTour();
+                  setAnalyzeOpen(true);
                 }}
+                disabled={busy !== null}
               >
                 <span className="w-4">
-                  <Compass size={13} />
+                  <FileText size={13} />
                 </span>
-                Take the tour
+                Draft analyses with a model
               </button>
-              <div className="my-1 border-t border-ink-faint/20" />
-              <button
-                className={optionCls}
-                onClick={() => {
-                  setOpen(false);
-                  setSettingsOpen(true);
-                }}
-              >
-                <span className="w-4">
-                  <SettingsIcon size={13} />
-                </span>
-                Settings
-              </button>
-              <button
-                className={optionCls}
-                onClick={() => {
-                  signOut();
-                  setOpen(false);
-                }}
-              >
-                <span className="w-4">
-                  <LogOut size={13} />
-                </span>
-                Sign out
-              </button>
-            </>
-          )}
-        </div>
-      )}
+            )}
+            <button
+              className={optionCls}
+              onClick={() => {
+                setOpen(false);
+                requestTour();
+              }}
+            >
+              <span className="w-4">
+                <Compass size={13} />
+              </span>
+              Take the tour
+            </button>
+            <div className="my-1 border-t border-ink-faint/20" />
+            <button
+              className={optionCls}
+              onClick={() => {
+                setOpen(false);
+                setSettingsOpen(true);
+              }}
+            >
+              <span className="w-4">
+                <SettingsIcon size={13} />
+              </span>
+              Settings
+            </button>
+            <button
+              className={optionCls}
+              onClick={() => {
+                signOut();
+                setOpen(false);
+              }}
+            >
+              <span className="w-4">
+                <LogOut size={13} />
+              </span>
+              Sign out
+            </button>
+          </>
+        )}
+      </MenuPanel>
       {mode === "drive" && user && (
         <SettingsModal
           open={settingsOpen}
@@ -791,26 +791,26 @@ export default function SourceMenu() {
           </div>
         </SettingsModal>
       )}
-      {confirmingDelete && (
+      <Presence show={confirmingDelete}>
         <DeleteGardenDialog
           busy={busy !== null}
           onCancel={() => setConfirmingDelete(false)}
           onConfirm={handleDelete}
           onExport={handleExport}
         />
-      )}
-      {confirmingPublish && (
+      </Presence>
+      <Presence show={confirmingPublish}>
         <PublishGardenDialog
           busy={busy !== null}
           onCancel={() => setConfirmingPublish(false)}
           onConfirm={handlePublish}
         />
-      )}
-      {analyzeOpen && aiVisible && (
+      </Presence>
+      <Presence show={analyzeOpen && aiVisible}>
         <Suspense fallback={null}>
           <AnalysisAIAssist onClose={() => setAnalyzeOpen(false)} onApplied={() => {}} />
         </Suspense>
-      )}
+      </Presence>
     </div>
   );
 }
@@ -919,27 +919,7 @@ function SettingsModal({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const [mounted, setMounted] = useState(open);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setMounted(true);
-      // Two rAFs so the entrance transition has a "from" frame to animate from.
-      let raf2 = 0;
-      const raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => setVisible(true));
-      });
-      return () => {
-        cancelAnimationFrame(raf1);
-        cancelAnimationFrame(raf2);
-      };
-    } else if (mounted) {
-      setVisible(false);
-      const t = setTimeout(() => setMounted(false), EXIT_MS);
-      return () => clearTimeout(t);
-    }
-  }, [open, mounted]);
+  const { mounted, visible } = usePresence(open);
 
   if (!mounted) return null;
   return (
@@ -969,10 +949,7 @@ function SettingsModalShell({
     return () => window.removeEventListener("keydown", handler);
   }, [onClose]);
 
-  const transition = [
-    `opacity ${visible ? ENTER_MS : EXIT_MS}ms ${visible ? EASE_OUT : EASE_IN}`,
-    `transform ${visible ? ENTER_MS : EXIT_MS}ms ${visible ? EASE_OUT : EASE_IN}`,
-  ].join(", ");
+  const transition = presenceTransition(visible);
 
   return (
     <div
@@ -986,7 +963,7 @@ function SettingsModalShell({
         className="absolute inset-0 bg-black/70 backdrop-blur-sm"
         style={{
           opacity: visible ? 1 : 0,
-          transition: `opacity ${visible ? ENTER_MS : EXIT_MS}ms ${visible ? EASE_OUT : EASE_IN}`,
+          transition: presenceTransition(visible, ["opacity"]),
         }}
         onClick={onClose}
         aria-hidden="true"
@@ -1035,27 +1012,15 @@ function DeleteGardenDialog({
   onConfirm: () => void;
   onExport: () => void;
 }) {
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) onCancel();
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [busy, onCancel]);
-
   return (
-    <div
-      className="fixed inset-0 z-60 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Delete garden"
+    <SheetFrame
+      variant="dialog"
+      z="z-60"
+      onClose={onCancel}
+      dismissible={!busy}
+      label="Delete garden"
+      panelClassName="w-full max-w-sm rounded-lg border border-ink-faint/25 bg-surface-raised p-5 shadow-2xl shadow-black/50"
     >
-      <div
-        className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-        onClick={() => !busy && onCancel()}
-        aria-hidden="true"
-      />
-      <div className="relative z-10 w-full max-w-sm rounded-lg border border-ink-faint/25 bg-surface-raised p-5 shadow-2xl shadow-black/50">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-500/12 text-red-400">
             <AlertTriangle size={16} strokeWidth={1.75} />
@@ -1093,8 +1058,7 @@ function DeleteGardenDialog({
             {busy ? "Deleting…" : "Delete garden"}
           </button>
         </div>
-      </div>
-    </div>
+    </SheetFrame>
   );
 }
 
@@ -1112,27 +1076,15 @@ function PublishGardenDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) onCancel();
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [busy, onCancel]);
-
   return (
-    <div
-      className="fixed inset-0 z-60 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Share garden publicly"
+    <SheetFrame
+      variant="dialog"
+      z="z-60"
+      onClose={onCancel}
+      dismissible={!busy}
+      label="Share garden publicly"
+      panelClassName="w-full max-w-sm rounded-lg border border-ink-faint/25 bg-surface-raised p-5 shadow-2xl shadow-black/50"
     >
-      <div
-        className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-        onClick={() => !busy && onCancel()}
-        aria-hidden="true"
-      />
-      <div className="relative z-10 w-full max-w-sm rounded-lg border border-ink-faint/25 bg-surface-raised p-5 shadow-2xl shadow-black/50">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent/12 text-accent">
             <Globe size={16} strokeWidth={1.75} />
@@ -1188,7 +1140,6 @@ function PublishGardenDialog({
             Publish
           </button>
         </div>
-      </div>
-    </div>
+    </SheetFrame>
   );
 }

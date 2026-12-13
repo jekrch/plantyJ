@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useRef } from "react";
 import { Compass, X } from "lucide-react";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { SheetFrame } from "./Sheet";
 import { availableTours, type TourId } from "../data/tours";
 
 /**
@@ -20,32 +21,21 @@ interface Props {
 }
 
 export default function TourPicker({ organismCount, onPick, onClose }: Props) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  useBodyScrollLock(containerRef);
-
-  const handleClose = useCallback(() => onClose(), [onClose]);
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") handleClose();
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [handleClose]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useBodyScrollLock(panelRef);
+  const handleClose = onClose;
 
   const tours = availableTours(organismCount);
 
   return (
-    <div
-      ref={containerRef}
-      className="fixed inset-0 z-95 flex items-center justify-center p-4 sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Choose a tour"
+    <SheetFrame
+      variant="dialog"
+      z="z-95"
+      onClose={handleClose}
+      panelRef={panelRef}
+      label="Choose a tour"
+      panelClassName="w-full max-w-md rounded-lg border border-ink-faint/25 bg-surface-raised shadow-2xl shadow-black/50 overflow-hidden"
     >
-      <div className="absolute inset-0 bg-black/70" onClick={handleClose} aria-hidden="true" />
-
-      <div className="relative z-10 w-full max-w-md rounded-lg border border-ink-faint/25 bg-surface-raised shadow-2xl shadow-black/50 overflow-hidden">
         <div className="relative flex items-center justify-center px-5 pt-4 pb-3 border-b border-ink-faint/20">
           <div className="flex items-center gap-2">
             <Compass size={16} strokeWidth={1.5} className="stroke-accent" />
@@ -82,7 +72,6 @@ export default function TourPicker({ organismCount, onPick, onClose }: Props) {
             </p>
           )}
         </div>
-      </div>
-    </div>
+    </SheetFrame>
   );
 }

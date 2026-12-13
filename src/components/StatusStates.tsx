@@ -1,7 +1,71 @@
 import { useState } from "react";
+import { usePresence } from "../hooks/usePresence";
 import { CloudOff, EyeOff, HardDrive, LoaderCircle, Lock, Monitor } from "lucide-react";
 import { signIn } from "../data/googleAuth";
 import { setSourceMode } from "../data/source";
+
+// Block heights for the wall's stand-in, in the wall's own rough proportions:
+// a few portrait photos, a landscape or two, and a filler band.
+const SKELETON_COLUMNS = [
+  [62, 34, 48, 40],
+  [40, 56, 30, 52],
+  [50, 28, 60, 36],
+];
+
+/**
+ * The wall before its photos are in: a few shimmering blocks laid out like the
+ * masonry, over the space the wall will take. It fades in only if loading takes
+ * longer than a moment, and fades out as the wall arrives underneath.
+ */
+export function WallSkeleton({ show }: { show: boolean }) {
+  const { mounted, visible } = usePresence(show, 500);
+  if (!mounted) return null;
+  return (
+    <div className="relative h-0" aria-hidden="true">
+      <div
+        className="wall-skeleton absolute inset-x-0 top-0 flex gap-1 pointer-events-none"
+        data-state={visible ? "open" : "closed"}
+      >
+        {SKELETON_COLUMNS.map((col, c) => (
+          <div key={c} className={`flex-1 flex flex-col gap-1 ${c === 2 ? "max-[620px]:hidden" : ""}`}>
+            {col.map((h, i) => (
+              <div
+                key={i}
+                className="shimmer rounded-sm"
+                style={{ height: `${h}vw`, maxHeight: `${h * 4}px`, animationDelay: `${(c + i) * 120}ms` }}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Stand-in while the tree or food web chunk loads: a root with two branches
+ * drawing themselves out, over and over, in the tree view's own line work.
+ */
+export function GraphSkeleton() {
+  return (
+    <div className="flex items-center justify-center py-32" aria-label="Loading" role="status">
+      <svg
+        width="96"
+        height="64"
+        viewBox="0 0 96 64"
+        fill="none"
+        className="graph-skeleton text-accent"
+        aria-hidden="true"
+      >
+        <path pathLength={1} d="M8 32 C 32 32, 40 12, 64 12" />
+        <path pathLength={1} d="M8 32 C 32 32, 40 52, 64 52" style={{ animationDelay: "160ms" }} />
+        <circle cx="8" cy="32" r="3" />
+        <circle cx="68" cy="12" r="3" style={{ animationDelay: "420ms" }} />
+        <circle cx="68" cy="52" r="3" style={{ animationDelay: "580ms" }} />
+      </svg>
+    </div>
+  );
+}
 
 export function SpinnerState() {
   return (

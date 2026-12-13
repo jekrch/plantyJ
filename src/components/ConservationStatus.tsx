@@ -124,7 +124,7 @@ function Spectrum({
             }
           >
             <span
-              className={`spec-seg-in block w-full rounded-full transition-all duration-200 ${
+              className={`spec-seg-in block w-full rounded-full transition-[opacity,background-color,box-shadow,height] duration-200 ${
                 isCurrent ? "h-2.5" : "h-1.5 group-hover:h-2 group-focus-visible:h-2"
               }`}
               style={{

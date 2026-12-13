@@ -7,6 +7,9 @@ import { HeroBanner, StatTileRow, Section, MiniStat, HighlightCard } from "./chr
 import { PieChart, RankSelector } from "./PieChart";
 import { Timeline } from "./Timeline";
 import { EcoFit } from "./EcoFit";
+import { useTabTransition } from "../../hooks/useTabTransition";
+
+const RANK_IDS = RANKS.map((r) => r.id);
 
 interface Props {
   /** Active (non-removed) organisms — drives every section except Machine ID. */
@@ -38,9 +41,13 @@ export default function StatsPanel({
     [organisms, allOrganisms, zones, speciesByShortCode, aiAnalyses],
   );
   const [rank, setRank] = useState<TaxonRank>("family");
-  const rankInfo = RANKS.find((r) => r.id === rank) ?? RANKS[4];
-  const rankSlices = stats.taxa.slicesByRank[rank];
-  const rankCount = stats.taxa.countsByRank[rank];
+  // The chart follows the selector after a short out-and-in, so switching rank
+  // slides one breakdown out and the next in instead of redrawing in place.
+  const rankT = useTabTransition(rank, RANK_IDS);
+  const shownRank = rankT.shown;
+  const rankInfo = RANKS.find((r) => r.id === shownRank) ?? RANKS[4];
+  const rankSlices = stats.taxa.slicesByRank[shownRank];
+  const rankCount = stats.taxa.countsByRank[shownRank];
 
   if (organisms.length === 0) {
     return (
@@ -80,19 +87,21 @@ export default function StatsPanel({
 
       <Section title="Biodiversity" subtitle="Photos grouped by taxonomic rank">
         <RankSelector value={rank} onChange={setRank} />
-        {rankSlices.length > 0 ? (
-          <PieChart
-            slices={rankSlices}
-            title={`Photos by ${rankInfo.label}`}
-            centerLabel={rankInfo.plural.toUpperCase()}
-            centerValue={rankCount}
-            onSelect={onSelectTaxon}
-          />
-        ) : (
-          <p className="text-xs text-ink-faint italic px-1">
-            No {rankInfo.label.toLowerCase()} data available yet.
-          </p>
-        )}
+        <div className={rankT.className} style={rankT.style} onAnimationEnd={rankT.onAnimationEnd}>
+          {rankSlices.length > 0 ? (
+            <PieChart
+              slices={rankSlices}
+              title={`Photos by ${rankInfo.label}`}
+              centerLabel={rankInfo.plural.toUpperCase()}
+              centerValue={rankCount}
+              onSelect={onSelectTaxon}
+            />
+          ) : (
+            <p className="text-xs text-ink-faint italic px-1">
+              No {rankInfo.label.toLowerCase()} data available yet.
+            </p>
+          )}
+        </div>
       </Section>
 
       <Section title="Activity" subtitle={stats.timeline.caption}>

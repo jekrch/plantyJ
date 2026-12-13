@@ -64,16 +64,16 @@ export function usePanZoom({ layoutWidth, layoutHeight, dataReady }: PanZoomOpti
       if (!el) return;
       const cw = el.clientWidth;
       const ch = el.clientHeight;
-      base.setTransform((t) => {
-        const svgX = PAD_X + nodeY;
-        const svgY = PAD_Y + nodeX;
-        const scaledW = layoutWidth * t.k;
-        const rightAlignedX = scaledW <= cw ? (cw - scaledW) / 2 : cw - scaledW + 60;
-        const desiredX = cw * (1 / 6) - svgX * t.k;
-        const x = Math.max(desiredX, rightAlignedX);
-        const y = Math.min(0, ch * (1 / 4) - svgY * t.k);
-        return { k: t.k, x, y };
-      });
+      const t = base.getTransform();
+      const svgX = PAD_X + nodeY;
+      const svgY = PAD_Y + nodeX;
+      const scaledW = layoutWidth * t.k;
+      const rightAlignedX = scaledW <= cw ? (cw - scaledW) / 2 : cw - scaledW + 60;
+      const desiredX = cw * (1 / 6) - svgX * t.k;
+      const x = Math.max(desiredX, rightAlignedX);
+      const y = Math.min(0, ch * (1 / 4) - svgY * t.k);
+      // Glide to the node, landing with its selection burst.
+      base.animateTo({ k: t.k, x, y }, 420);
     },
     [base, layoutWidth],
   );
@@ -83,6 +83,7 @@ export function usePanZoom({ layoutWidth, layoutHeight, dataReady }: PanZoomOpti
     panRef: base.panRef,
     transform: base.transform,
     ready: base.ready,
+    fadeIn: base.fadeIn,
     fitToView: base.fitToView,
     focusOnPoint,
     zoomBy: base.zoomBy,

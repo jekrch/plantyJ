@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { navigateView } from "../viewTransition";
 import type { AIVerdict } from "../types";
 import type { Filters } from "../utils/filtering";
 import { EMPTY_FILTERS } from "../utils/filtering";
@@ -32,6 +33,10 @@ export function useViewState() {
   const [sortMode, setSortMode] = useState<SortMode>(initialSort);
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [viewMode, setViewMode] = useState<ViewMode>(initialView);
+  // Read by the handlers below to pick the transition's direction without
+  // re-creating them on every switch.
+  const viewModeRef = useRef(viewMode);
+  viewModeRef.current = viewMode;
   const [spotlightCode, setSpotlightCode] = useState<string | null>(initialSubject);
   const [treeFocusNode, setTreeFocusNode] = useState<string | null>(initialTreeNode);
   // Captured once from the URL on load; WebView owns selection state thereafter
@@ -116,9 +121,11 @@ export function useViewState() {
 
   const handleViewModeChange = useCallback(
     (next: ViewMode, code: string | null) => {
-      setViewMode(next);
-      setSpotlightCode(code);
-      syncToURL(filters, sortMode, next, code);
+      navigateView(viewModeRef.current, next, () => {
+        setViewMode(next);
+        setSpotlightCode(code);
+        syncToURL(filters, sortMode, next, code);
+      });
     },
     [filters, sortMode, syncToURL],
   );
@@ -130,42 +137,26 @@ export function useViewState() {
    */
   const selectTaxon = useCallback(
     (name: string) => {
-      setTreeFocusNode(name);
-      setViewMode("tree");
-      setSpotlightCode(null);
-      if (infoOpen) {
-        pushToURL(filters, sortMode, "tree", null, name);
-      } else {
-        syncToURL(filters, sortMode, "tree", null, name);
-      }
-      setInfoOpen(false);
+      navigateView(viewModeRef.current, "tree", () => {
+        setTreeFocusNode(name);
+        setViewMode("tree");
+        setSpotlightCode(null);
+        if (infoOpen) {
+          pushToURL(filters, sortMode, "tree", null, name);
+        } else {
+          syncToURL(filters, sortMode, "tree", null, name);
+        }
+        setInfoOpen(false);
+      });
     },
     [filters, sortMode, syncToURL, pushToURL, infoOpen],
   );
 
   const handleShowBioclipConflicts = useCallback(() => {
-    const next: Filters = {
-      ...EMPTY_FILTERS,
-      misc: new Set(["bioclip-conflict"]),
-    };
-    setFilters(next);
-    setViewMode("gallery");
-    setSpotlightCode(null);
-    setTreeFocusNode(null);
-    if (infoOpen) {
-      pushToURL(next, sortMode, "gallery", null);
-    } else {
-      syncToURL(next, sortMode, "gallery", null);
-    }
-    setInfoOpen(false);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [sortMode, syncToURL, pushToURL, infoOpen]);
-
-  const handleShowEcoFit = useCallback(
-    (verdict: AIVerdict) => {
+    navigateView(viewModeRef.current, "gallery", () => {
       const next: Filters = {
         ...EMPTY_FILTERS,
-        aiVerdicts: new Set([verdict]),
+        misc: new Set(["bioclip-conflict"]),
       };
       setFilters(next);
       setViewMode("gallery");
@@ -178,6 +169,28 @@ export function useViewState() {
       }
       setInfoOpen(false);
       window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }, [sortMode, syncToURL, pushToURL, infoOpen]);
+
+  const handleShowEcoFit = useCallback(
+    (verdict: AIVerdict) => {
+      navigateView(viewModeRef.current, "gallery", () => {
+        const next: Filters = {
+          ...EMPTY_FILTERS,
+          aiVerdicts: new Set([verdict]),
+        };
+        setFilters(next);
+        setViewMode("gallery");
+        setSpotlightCode(null);
+        setTreeFocusNode(null);
+        if (infoOpen) {
+          pushToURL(next, sortMode, "gallery", null);
+        } else {
+          syncToURL(next, sortMode, "gallery", null);
+        }
+        setInfoOpen(false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
     },
     [sortMode, syncToURL, pushToURL, infoOpen],
   );
@@ -198,30 +211,34 @@ export function useViewState() {
 
   const handleSpotlightOrganism = useCallback(
     (shortCode: string) => {
-      setViewMode("plant");
-      setSpotlightCode(shortCode);
-      if (infoOpen) {
-        pushToURL(filters, sortMode, "plant", shortCode);
-      } else {
-        syncToURL(filters, sortMode, "plant", shortCode);
-      }
-      setInfoOpen(false);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      navigateView(viewModeRef.current, "plant", () => {
+        setViewMode("plant");
+        setSpotlightCode(shortCode);
+        if (infoOpen) {
+          pushToURL(filters, sortMode, "plant", shortCode);
+        } else {
+          syncToURL(filters, sortMode, "plant", shortCode);
+        }
+        setInfoOpen(false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
     },
     [filters, sortMode, syncToURL, pushToURL, infoOpen],
   );
 
   const handleSpotlightZone = useCallback(
     (zoneCode: string) => {
-      setViewMode("zone");
-      setSpotlightCode(zoneCode);
-      if (infoOpen) {
-        pushToURL(filters, sortMode, "zone", zoneCode);
-      } else {
-        syncToURL(filters, sortMode, "zone", zoneCode);
-      }
-      setInfoOpen(false);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      navigateView(viewModeRef.current, "zone", () => {
+        setViewMode("zone");
+        setSpotlightCode(zoneCode);
+        if (infoOpen) {
+          pushToURL(filters, sortMode, "zone", zoneCode);
+        } else {
+          syncToURL(filters, sortMode, "zone", zoneCode);
+        }
+        setInfoOpen(false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
     },
     [filters, sortMode, syncToURL, pushToURL, infoOpen],
   );

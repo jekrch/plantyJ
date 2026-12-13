@@ -73,6 +73,39 @@ export function waitForElement(selector: string, timeoutMs = 3000): Promise<HTML
 }
 
 /**
+ * Wait for an element to exist and then to stop moving: a sheet slides in after
+ * it mounts, and a spotlight measured mid-slide lands where the anchor was, not
+ * where it ends up. "Still" is the same rect four frames running, which also
+ * outlasts the frames an entrance holds its start state before moving.
+ */
+export async function waitForSettled(
+  selector: string,
+  timeoutMs = 1500,
+): Promise<HTMLElement | null> {
+  const el = await waitForElement(selector);
+  if (!el || typeof requestAnimationFrame === "undefined") return el;
+  return new Promise((resolve) => {
+    const started = Date.now();
+    let last: DOMRect | null = null;
+    let still = 0;
+    const tick = () => {
+      const r = el.getBoundingClientRect();
+      const same =
+        last !== null &&
+        Math.abs(r.top - last.top) < 0.5 &&
+        Math.abs(r.left - last.left) < 0.5 &&
+        Math.abs(r.width - last.width) < 0.5 &&
+        Math.abs(r.height - last.height) < 0.5;
+      still = same ? still + 1 : 0;
+      last = r;
+      if (still >= 4 || Date.now() - started > timeoutMs) return resolve(el);
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+}
+
+/**
  * Click an element the tour needs opened, once it exists.
  *
  * Synthetic clicks rather than lifted state: the relationship studio and its
@@ -155,7 +188,7 @@ function addingSteps(controls: TourControls): Step[] {
       placement: "bottom",
       before: async () => {
         controls.openAddSheet();
-        await waitForElement('[data-tour="entry-photos"]');
+        await waitForSettled('[data-tour="entry-photos"]');
       },
     },
     {

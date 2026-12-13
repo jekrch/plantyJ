@@ -126,6 +126,7 @@ export default function TreeView({
     panRef,
     transform,
     ready,
+    fadeIn,
     fitToView,
     focusOnPoint,
     zoomBy,
@@ -242,7 +243,7 @@ export default function TreeView({
             transformOrigin: "0 0",
             display: "block",
             opacity: ready ? 1 : 0,
-            transition: "opacity 220ms ease-out",
+            transition: fadeIn ? "opacity 220ms ease-out" : "none",
           }}
           className={ready ? "tree-grow" : undefined}
         >
@@ -270,7 +271,12 @@ export default function TreeView({
           </g>
         </svg>
 
-        <FloatingRankHeaders rankCols={layout.rankCols} transform={transform} ready={ready} />
+        <FloatingRankHeaders
+          rankCols={layout.rankCols}
+          transform={transform}
+          ready={ready}
+          fadeIn={fadeIn}
+        />
 
         {!ready && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -303,7 +309,7 @@ export default function TreeView({
             </CtrlBtn>
           </div>
 
-          {searchOpen && (
+          <MenuPanel open={searchOpen} origin="top right">
             <SearchPanel
               searchQuery={searchQuery}
               setSearchQuery={setSearchQuery}
@@ -315,7 +321,7 @@ export default function TreeView({
               selectSearchItem={selectSearchItem}
               onSearchKeyDown={onSearchKeyDown}
             />
-          )}
+          </MenuPanel>
         </div>
       </div>
 
@@ -355,15 +361,17 @@ function FloatingRankHeaders({
   rankCols,
   transform,
   ready,
+  fadeIn,
 }: {
   rankCols: Map<(typeof RANKS)[number], number>;
   transform: Transform;
   ready: boolean;
+  fadeIn: boolean;
 }) {
   return (
     <div
       className="absolute inset-0 pointer-events-none overflow-hidden"
-      style={{ opacity: ready ? 1 : 0, transition: "opacity 220ms ease-out" }}
+      style={{ opacity: ready ? 1 : 0, transition: fadeIn ? "opacity 220ms ease-out" : "none" }}
       aria-hidden
     >
       {RANKS.map((rank) => {
@@ -704,6 +712,7 @@ function InternalNode({
 // --- Search panel ---
 
 import type { SearchItem } from "./useTreeSearch";
+import MenuPanel from "../MenuPanel";
 
 function SearchPanel({
   searchQuery,

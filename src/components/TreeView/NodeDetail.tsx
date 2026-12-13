@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ExternalLink, Leaf, LoaderCircle, Pencil, Sprout, Trash2, X } from "lucide-react";
 import type { HierarchyPointNode } from "d3-hierarchy";
 import type { Organism, Species, TaxaInfo, Zone } from "../../types";
@@ -14,6 +14,9 @@ import type { AIAnalysis, AIVerdict } from "../OrganismInfoDrawer";
 import { ModelAttribution } from "../ModelAttribution";
 import { RelationsSubgraph } from "./RelationsSubgraph";
 import type { RelationshipsData } from "../../hooks/useRelationships";
+import { useDragDismiss } from "../../hooks/useDragDismiss";
+import { useTabTransition } from "../../hooks/useTabTransition";
+import TabIndicator from "../TabIndicator";
 
 interface Props {
   node: HierarchyPointNode<RawNode>;
@@ -65,6 +68,8 @@ function VerdictBadge({ verdict }: { verdict: AIVerdict }) {
     </div>
   );
 }
+
+const TAB_ORDER = ["info", "images", "relations"] as const;
 
 export function NodeDetail({
   node,
@@ -122,6 +127,13 @@ export function NodeDetail({
       : [];
 
   const [tab, setTab] = useState<"info" | "images" | "relations">("info");
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const tabT = useTabTransition(tab, TAB_ORDER);
+  const shown = tabT.shown;
+
+  // Drag the panel down by its handle to close it, as with the sheets.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const dragHandlers = useDragDismiss({ panelRef, onDismiss: onClose });
 
   // The plant record (plants.json) is the source of truth for the displayed
   // scientific/common name and the link to a species entry, so name edits target
@@ -284,9 +296,25 @@ export function NodeDetail({
 
   return (
     <div
+      ref={panelRef}
       className={`${isClosing ? "slide-down-out" : "slide-up-in"} relative overflow-hidden bg-surface-raised border border-ink-faint/20 rounded-t-xl h-[45vh] flex flex-col shadow-2xl`}
-      onAnimationEnd={onAnimationEnd}
+      onAnimationEnd={(e) => {
+        // Only the panel's own slide, not the animations of what's inside it.
+        if (e.target === e.currentTarget) onAnimationEnd?.();
+      }}
     >
+      <div
+        className="absolute top-0 inset-x-0 h-4 flex justify-center pt-1 z-20 touch-none cursor-grab"
+        {...dragHandlers}
+        onPointerDown={(e) => {
+          // Keep the tree canvas underneath from starting a pan.
+          e.stopPropagation();
+          dragHandlers.onPointerDown(e);
+        }}
+        aria-hidden="true"
+      >
+        <span className="block h-1 w-9 rounded-full bg-white/15" />
+      </div>
       {firstImage && (
         <div
           className="absolute inset-y-0 right-0 w-3/4 pointer-events-none z-[-1]"
@@ -330,7 +358,12 @@ export function NodeDetail({
           </button>
         </div>
 
-        <div className="flex items-center gap-4 border-b border-ink-faint/20">
+        <div
+          ref={tabsRef}
+          role="tablist"
+          className="relative flex items-center gap-4 border-b border-ink-faint/20"
+        >
+          <TabIndicator containerRef={tabsRef} activeKey={tab} />
           <TabBtn active={tab === "info"} onClick={() => setTab("info")}>
             Info
           </TabBtn>
@@ -355,10 +388,14 @@ export function NodeDetail({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 relative">
+      <div
+        className={`flex-1 min-h-0 relative ${tabT.className}`}
+        style={tabT.style}
+        onAnimationEnd={tabT.onAnimationEnd}
+      >
         <div
-          aria-hidden={tab !== "info"}
-          className={`h-full overflow-y-auto px-3 pt-3 pb-3 thin-scroll flex flex-col gap-3 ${tab !== "info" ? "hidden" : ""}`}
+          aria-hidden={shown !== "info"}
+          className={`h-full overflow-y-auto px-3 pt-3 pb-3 thin-scroll flex flex-col gap-3 ${shown !== "info" ? "hidden" : ""}`}
         >
           <div className="flex-1">
             {!editing && (canEdit || deletableCode) && (
@@ -585,8 +622,8 @@ export function NodeDetail({
         </div>
 
         <div
-          aria-hidden={tab !== "images"}
-          className={`h-full overflow-y-auto px-3 pt-3 pb-3 thin-scroll ${tab !== "images" ? "hidden" : ""}`}
+          aria-hidden={shown !== "images"}
+          className={`h-full overflow-y-auto px-3 pt-3 pb-3 thin-scroll ${shown !== "images" ? "hidden" : ""}`}
         >
           {items.length === 0 ? (
             <p className="text-[11px] text-ink-faint">No images yet.</p>
@@ -599,7 +636,7 @@ export function NodeDetail({
                     key={p.id}
                     type="button"
                     onClick={() => onOpenOrganismInList(p, speciesPicsFor(organisms, p.shortCode))}
-                    className="panel-item relative overflow-hidden rounded-sm bg-surface ring-1 ring-inset ring-white/5 hover:ring-accent/40 transition-all break-inside-avoid mb-1.5 block w-full"
+                    className="panel-item relative overflow-hidden rounded-sm bg-surface ring-1 ring-inset ring-white/5 hover:ring-accent/40 transition-shadow break-inside-avoid mb-1.5 block w-full"
                     style={{ aspectRatio: aspect }}
                   >
                     <img
@@ -637,8 +674,8 @@ export function NodeDetail({
 
         {isLeaf && relationships && node.data.shortCode && (
           <div
-            aria-hidden={tab !== "relations"}
-            className={`h-full overflow-y-auto px-3 pt-3 pb-3 thin-scroll ${tab !== "relations" ? "hidden" : ""}`}
+            aria-hidden={shown !== "relations"}
+            className={`h-full overflow-y-auto px-3 pt-3 pb-3 thin-scroll ${shown !== "relations" ? "hidden" : ""}`}
           >
             <RelationsSubgraph
               centerCode={node.data.shortCode}

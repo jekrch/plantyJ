@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { easeInOut, prefersReducedMotion } from "../motion";
 
 export interface Transform {
   x: number;
@@ -29,6 +30,34 @@ export interface PanZoomOptions {
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
+
+/**
+ * A point on the camera move from `a` to `b` at progress `t` (0–1). Zoom is
+ * interpolated in log space so each step feels the same size whether zooming
+ * in or out, and the move is made by the point at the centre of the view
+ * (in layout coordinates), so the camera travels in a straight line over the
+ * content rather than swinging around a corner of it.
+ */
+export function interpolateTransform(
+  a: Transform,
+  b: Transform,
+  t: number,
+  cw: number,
+  ch: number,
+): Transform {
+  const k = Math.exp(Math.log(a.k) + (Math.log(b.k) - Math.log(a.k)) * t);
+  const ax = (cw / 2 - a.x) / a.k;
+  const ay = (ch / 2 - a.y) / a.k;
+  const bx = (cw / 2 - b.x) / b.k;
+  const by = (ch / 2 - b.y) / b.k;
+  const cx = ax + (bx - ax) * t;
+  const cy = ay + (by - ay) * t;
+  return { k, x: cw / 2 - cx * k, y: ch / 2 - cy * k };
+}
+
+// Pan inertia: velocity kept per 60 Hz frame, stopping below this speed.
+const INERTIA_DECAY = 0.92;
+const INERTIA_MIN_SPEED = 0.05;
 
 const defaultInitial = (
   cw: number,
@@ -68,6 +97,72 @@ export function usePanZoom({
     transformRef.current = transform;
   }, [transform]);
 
+  // ── Camera motion ──────────────────────────────────────────────────────────
+  // One rAF loop at a time, for either a tween (buttons, fit, focusing a node)
+  // or a glide after a flung pan. Any new touch, wheel or move stops it.
+  const motionRef = useRef(0);
+  // Where a zoom-button tween is heading, so quick repeated taps compound.
+  const zoomTargetRef = useRef<Transform | null>(null);
+  const stopMotion = useCallback(() => {
+    if (motionRef.current) cancelAnimationFrame(motionRef.current);
+    motionRef.current = 0;
+    zoomTargetRef.current = null;
+  }, []);
+  useEffect(() => stopMotion, [stopMotion]);
+
+  const animateTo = useCallback(
+    (target: Transform, duration: number) => {
+      stopMotion();
+      const el = containerRef.current;
+      if (!el || duration <= 0 || prefersReducedMotion()) {
+        setTransform(target);
+        return;
+      }
+      const cw = el.clientWidth;
+      const ch = el.clientHeight;
+      const from = transformRef.current;
+      const start = performance.now();
+      const tick = (now: number) => {
+        const t = Math.min(1, (now - start) / duration);
+        const next = t >= 1 ? target : interpolateTransform(from, target, easeInOut(t), cw, ch);
+        transformRef.current = next;
+        setTransform(next);
+        motionRef.current = t < 1 ? requestAnimationFrame(tick) : 0;
+      };
+      motionRef.current = requestAnimationFrame(tick);
+    },
+    [stopMotion],
+  );
+
+  // Recent pan samples, for the release velocity.
+  const panSamplesRef = useRef<{ x: number; y: number; t: number }[]>([]);
+  const glide = useCallback(
+    (vx: number, vy: number) => {
+      stopMotion();
+      if (prefersReducedMotion()) return;
+      let last = performance.now();
+      const tick = (now: number) => {
+        const frames = Math.min(4, (now - last) / 16.67);
+        last = now;
+        const decay = Math.pow(INERTIA_DECAY, frames);
+        vx *= decay;
+        vy *= decay;
+        if (Math.hypot(vx, vy) < INERTIA_MIN_SPEED) {
+          motionRef.current = 0;
+          return;
+        }
+        setTransform((t) => {
+          const next = { ...t, x: t.x + vx * frames, y: t.y + vy * frames };
+          transformRef.current = next;
+          return next;
+        });
+        motionRef.current = requestAnimationFrame(tick);
+      };
+      motionRef.current = requestAnimationFrame(tick);
+    },
+    [stopMotion],
+  );
+
   const pointersRef = useRef<Map<number, { cx: number; cy: number }>>(new Map());
   const panRef = useRef<{
     pointerId: number;
@@ -104,13 +199,16 @@ export function usePanZoom({
     const ch = el.clientHeight;
     if (!cw || !ch) return false;
     const k = Math.min(cw / layoutWidth, ch / layoutHeight, 1);
-    setTransform({
-      k,
-      x: (cw - layoutWidth * k) / 2,
-      y: (ch - layoutHeight * k) / 2,
-    });
+    animateTo(
+      {
+        k,
+        x: (cw - layoutWidth * k) / 2,
+        y: (ch - layoutHeight * k) / 2,
+      },
+      420,
+    );
     return true;
-  }, [layoutWidth, layoutHeight]);
+  }, [layoutWidth, layoutHeight, animateTo]);
 
   const applyInitial = useCallback(() => {
     const el = containerRef.current;
@@ -122,9 +220,22 @@ export function usePanZoom({
     return true;
   }, [initialTransform, layoutWidth, layoutHeight, initialZoom]);
 
+  // Whether the view had to wait before it could be shown (data still loading,
+  // container not laid out yet). Only then does it fade in: a view that's
+  // ready on its first layout pass appears at once, rather than starting
+  // transparent and fading up over whatever transition brought it in.
+  const [fadeIn, setFadeIn] = useState(false);
+  const firstPassRef = useRef(true);
+  const readyRef = useRef(false);
   useLayoutEffect(() => {
+    const firstPass = firstPassRef.current;
+    firstPassRef.current = false;
     if (!dataReady) return;
-    if (applyInitial()) setReady(true);
+    if (applyInitial()) {
+      if (!readyRef.current && !firstPass) setFadeIn(true);
+      readyRef.current = true;
+      setReady(true);
+    }
   }, [applyInitial, dataReady]);
 
   useEffect(() => {
@@ -150,17 +261,18 @@ export function usePanZoom({
       if (!el) return;
       const cw = el.clientWidth;
       const ch = el.clientHeight;
-      setTransform((t) => {
-        const k = clamp(t.k * factor, minK, maxK);
-        const ratio = k / t.k;
-        return {
-          k,
-          x: cw / 2 - (cw / 2 - t.x) * ratio,
-          y: ch / 2 - (ch / 2 - t.y) * ratio,
-        };
-      });
+      const t = zoomTargetRef.current && motionRef.current ? zoomTargetRef.current : transformRef.current;
+      const k = clamp(t.k * factor, minK, maxK);
+      const ratio = k / t.k;
+      const target = {
+        k,
+        x: cw / 2 - (cw / 2 - t.x) * ratio,
+        y: ch / 2 - (ch / 2 - t.y) * ratio,
+      };
+      animateTo(target, 220);
+      zoomTargetRef.current = target;
     },
-    [minK, maxK],
+    [minK, maxK, animateTo],
   );
 
   // Center the viewport on a point in layout coordinates, preserving zoom.
@@ -169,12 +281,9 @@ export function usePanZoom({
     if (!el) return;
     const cw = el.clientWidth;
     const ch = el.clientHeight;
-    setTransform((t) => ({
-      k: t.k,
-      x: cw / 2 - svgX * t.k,
-      y: ch / 2 - svgY * t.k,
-    }));
-  }, []);
+    const k = transformRef.current.k;
+    animateTo({ k, x: cw / 2 - svgX * k, y: ch / 2 - svgY * k }, 420);
+  }, [animateTo]);
 
   const setTransformDirect = useCallback((updater: (t: Transform) => Transform) => {
     setTransform(updater);
@@ -183,6 +292,7 @@ export function usePanZoom({
   const onWheel = useCallback(
     (e: React.WheelEvent<HTMLDivElement>) => {
       e.preventDefault();
+      stopMotion();
       const el = containerRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
@@ -195,12 +305,16 @@ export function usePanZoom({
         return { k, x: mx - (mx - t.x) * ratio, y: my - (my - t.y) * ratio };
       });
     },
-    [minK, maxK],
+    [minK, maxK, stopMotion],
   );
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
+      // Catch the camera where it is, mid-glide or mid-tween.
+      stopMotion();
+      const transform = transformRef.current;
+      panSamplesRef.current = [];
       const { cx, cy } = clientToContainer(e.clientX, e.clientY);
       pointersRef.current.set(e.pointerId, { cx, cy });
 
@@ -236,7 +350,7 @@ export function usePanZoom({
         };
       }
     },
-    [transform.x, transform.y, transform.k, clientToContainer],
+    [clientToContainer, stopMotion],
   );
 
   const onPointerMove = useCallback(
@@ -275,6 +389,9 @@ export function usePanZoom({
         } catch {}
       }
       if (!p.moved) return;
+      const samples = panSamplesRef.current;
+      samples.push({ x: cx, y: cy, t: e.timeStamp });
+      if (samples.length > 5) samples.shift();
       setTransform((t) => ({ ...t, x: p.origX + dx, y: p.origY + dy }));
     },
     [clientToContainer, minK, maxK],
@@ -295,6 +412,24 @@ export function usePanZoom({
         panRef.current?.pointerId === e.pointerId &&
         !panRef.current?.moved;
 
+      // A pan let go while still moving carries on and slows to a stop.
+      const releasedPan =
+        panRef.current?.pointerId === e.pointerId &&
+        panRef.current.moved &&
+        !pinchRef.current &&
+        pointersRef.current.size === 0;
+      if (releasedPan) {
+        const samples = panSamplesRef.current;
+        const first = samples[0];
+        const last = samples[samples.length - 1];
+        // Only if the finger was still moving when it lifted.
+        if (first && last && last.t - first.t > 0 && e.timeStamp - last.t < 60) {
+          const dt = (last.t - first.t) / 16.67;
+          glide((last.x - first.x) / dt, (last.y - first.y) / dt);
+        }
+      }
+      panSamplesRef.current = [];
+
       if (pointersRef.current.size < 2) pinchRef.current = null;
       if (panRef.current?.pointerId === e.pointerId) panRef.current = null;
 
@@ -309,8 +444,8 @@ export function usePanZoom({
           pointerId: remId,
           startCX: remPos.cx,
           startCY: remPos.cy,
-          origX: transform.x,
-          origY: transform.y,
+          origX: transformRef.current.x,
+          origY: transformRef.current.y,
           moved: true,
         };
       }
@@ -327,18 +462,17 @@ export function usePanZoom({
           now - last.time < 300 &&
           Math.hypot(cx - last.cx, cy - last.cy) < 40
         ) {
-          setTransform((t) => {
-            const k = clamp(t.k * 1.25, minK, maxK);
-            const ratio = k / t.k;
-            return { k, x: cx - (cx - t.x) * ratio, y: cy - (cy - t.y) * ratio };
-          });
+          const t = transformRef.current;
+          const k = clamp(t.k * 1.25, minK, maxK);
+          const ratio = k / t.k;
+          animateTo({ k, x: cx - (cx - t.x) * ratio, y: cy - (cy - t.y) * ratio }, 220);
           lastTouchTapRef.current = null;
         } else {
           lastTouchTapRef.current = { time: now, cx, cy };
         }
       }
     },
-    [transform.x, transform.y, clientToContainer, minK, maxK],
+    [clientToContainer, minK, maxK, glide, animateTo],
   );
 
   return {
@@ -347,10 +481,13 @@ export function usePanZoom({
     gestureMovedRef,
     transform,
     ready,
+    fadeIn,
     fitToView,
     applyInitial,
     zoomBy,
     centerOn,
+    animateTo,
+    getTransform: () => transformRef.current,
     setTransform: setTransformDirect,
     onWheel,
     onPointerDown,

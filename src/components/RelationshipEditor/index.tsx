@@ -43,6 +43,8 @@ import {
   runLayout,
   type Pt,
 } from "./layout";
+import { Presence } from "../Sheet";
+import MenuPanel from "../MenuPanel";
 
 // Fresh gardens (no relationships yet) auto-seed the canvas with every organism
 // up to this many, so a first-time user can immediately drag between plants.
@@ -566,82 +568,84 @@ export default function RelationshipEditor({
               <span>Relationship types ({types.length})</span>
               <span className="text-ink-faint">{typesOpen ? "–" : "+"}</span>
             </button>
-            {typesOpen && (
-              <div className="px-2 pb-2 space-y-1 max-h-[40vh] overflow-y-auto thin-scroll">
-                {types.map((t) => (
-                  <div
-                    key={t.id}
-                    className="group flex items-center gap-2 px-1.5 py-1 rounded hover:bg-white/5"
-                  >
-                    <span
-                      className="inline-block w-2.5 h-0.5 shrink-0"
-                      style={{ background: colorByType.get(t.id) }}
-                    />
-                    <span className="text-xs text-ink truncate flex-1" title={t.description}>
-                      {t.name}
-                      {t.directional && <span className="text-ink-faint"> →</span>}
-                    </span>
-                    <button
-                      onClick={() => setTypeForm({ editing: t })}
-                      className="opacity-0 group-hover:opacity-100 text-ink-muted hover:text-ink transition"
-                      title="Edit type"
-                    >
-                      <Pencil size={12} />
-                    </button>
-                    <button
-                      onClick={() =>
-                        run(async () => {
-                          try {
-                            await deleteRelationshipType(t.id);
-                            showToast(`Deleted type "${t.name}"`);
-                          } catch (err) {
-                            const msg = err instanceof Error ? err.message : "";
-                            if (
-                              /still use/.test(msg) &&
-                              window.confirm(`${msg}\n\nDelete the type AND those relationships?`)
-                            ) {
-                              await deleteRelationshipType(t.id, true);
-                              showToast(`Deleted type "${t.name}" and its links`);
-                            } else if (!/still use/.test(msg)) {
-                              throw err;
-                            }
+            <div className="collapse-rows" data-open={typesOpen} inert={!typesOpen}>
+              <div>
+                <div className="px-2 pb-2 space-y-1 max-h-[40vh] overflow-y-auto thin-scroll">
+                    {types.map((t) => (
+                      <div
+                        key={t.id}
+                        className="group flex items-center gap-2 px-1.5 py-1 rounded hover:bg-white/5"
+                      >
+                        <span
+                          className="inline-block w-2.5 h-0.5 shrink-0"
+                          style={{ background: colorByType.get(t.id) }}
+                        />
+                        <span className="text-xs text-ink truncate flex-1" title={t.description}>
+                          {t.name}
+                          {t.directional && <span className="text-ink-faint"> →</span>}
+                        </span>
+                        <button
+                          onClick={() => setTypeForm({ editing: t })}
+                          className="opacity-0 group-hover:opacity-100 text-ink-muted hover:text-ink transition"
+                          title="Edit type"
+                        >
+                          <Pencil size={12} />
+                        </button>
+                        <button
+                          onClick={() =>
+                            run(async () => {
+                              try {
+                                await deleteRelationshipType(t.id);
+                                showToast(`Deleted type "${t.name}"`);
+                              } catch (err) {
+                                const msg = err instanceof Error ? err.message : "";
+                                if (
+                                  /still use/.test(msg) &&
+                                  window.confirm(`${msg}\n\nDelete the type AND those relationships?`)
+                                ) {
+                                  await deleteRelationshipType(t.id, true);
+                                  showToast(`Deleted type "${t.name}" and its links`);
+                                } else if (!/still use/.test(msg)) {
+                                  throw err;
+                                }
+                              }
+                            })
                           }
-                        })
-                      }
-                      className="opacity-0 group-hover:opacity-100 text-rose-300/70 hover:text-rose-300 transition"
-                      title="Delete type"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                ))}
-                {types.length === 0 && (
-                  <p className="px-1.5 py-1 text-[11px] text-ink-faint italic">
-                    No types yet — add one to start connecting.
-                  </p>
-                )}
-                {typeForm ? (
-                  <TypeForm
-                    initial={typeForm.editing}
-                    busy={busy}
-                    onCancel={() => setTypeForm(null)}
-                    onSubmit={(t) =>
-                      run(async () => {
-                        await upsertRelationshipType(t);
-                        setTypeForm(null);
-                      }, typeForm.editing ? "Type saved" : "Type added")
-                    }
-                  />
-                ) : (
-                  <button
-                    onClick={() => setTypeForm({})}
-                    className="w-full flex items-center gap-1.5 px-1.5 py-1.5 rounded text-xs text-accent hover:bg-white/5 transition-colors"
-                  >
-                    <Plus size={13} /> New type
-                  </button>
-                )}
+                          className="opacity-0 group-hover:opacity-100 text-rose-300/70 hover:text-rose-300 transition"
+                          title="Delete type"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    ))}
+                    {types.length === 0 && (
+                      <p className="px-1.5 py-1 text-[11px] text-ink-faint italic">
+                        No types yet — add one to start connecting.
+                      </p>
+                    )}
+                    {typeForm ? (
+                      <TypeForm
+                        initial={typeForm.editing}
+                        busy={busy}
+                        onCancel={() => setTypeForm(null)}
+                        onSubmit={(t) =>
+                          run(async () => {
+                            await upsertRelationshipType(t);
+                            setTypeForm(null);
+                          }, typeForm.editing ? "Type saved" : "Type added")
+                        }
+                      />
+                    ) : (
+                      <button
+                        onClick={() => setTypeForm({})}
+                        className="w-full flex items-center gap-1.5 px-1.5 py-1.5 rounded text-xs text-accent hover:bg-white/5 transition-colors"
+                      >
+                        <Plus size={13} /> New type
+                      </button>
+                    )}
+                </div>
               </div>
-            )}
+            </div>
           </div>
         </div>
 
@@ -719,28 +723,28 @@ export default function RelationshipEditor({
         )}
 
         {/* Add-organism search */}
-        {addOpen && (
-          <div
-            className="absolute top-3 right-3 w-72 max-w-[calc(100%-1.5rem)]"
-            onClick={stop}
-            onPointerDown={stop}
-            onWheel={stop}
-          >
-            <AddOrganismPanel
-              allCodes={allCodes}
-              onCanvas={new Set(nodeCodes)}
-              label={label}
-              organismByCode={organismByCode}
-              onAdd={(code) => {
-                setExtraCodes((s) => new Set(s).add(code));
-                const pos = posCache.current.get(code);
-                if (pos) centerOn(pos.x, pos.y);
-                setSelected(code);
-              }}
-              onClose={() => setAddOpen(false)}
-            />
-          </div>
-        )}
+        <MenuPanel
+          open={addOpen}
+          origin="top right"
+          className="absolute top-3 right-3 w-72 max-w-[calc(100%-1.5rem)]"
+          onClick={stop}
+          onPointerDown={stop}
+          onWheel={stop}
+        >
+          <AddOrganismPanel
+            allCodes={allCodes}
+            onCanvas={new Set(nodeCodes)}
+            label={label}
+            organismByCode={organismByCode}
+            onAdd={(code) => {
+              setExtraCodes((s) => new Set(s).add(code));
+              const pos = posCache.current.get(code);
+              if (pos) centerOn(pos.x, pos.y);
+              setSelected(code);
+            }}
+            onClose={() => setAddOpen(false)}
+          />
+        </MenuPanel>
 
         {toast && (
           <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 rounded-md bg-surface/95 border border-white/10 text-xs text-ink shadow-lg">
@@ -750,16 +754,16 @@ export default function RelationshipEditor({
       </div>
 
       {/* AI assist */}
-      {aiOpen && aiVisible && (
+      <Presence show={aiOpen && aiVisible}>
         <RelationshipAIAssist
           knownCodes={knownCodes}
           onClose={() => setAiOpen(false)}
           onApplied={() => setSelected(null)}
         />
-      )}
+      </Presence>
 
       {/* Bulk connect (list-driven alternative to dragging) */}
-      {bulkOpen && (
+      <Presence show={bulkOpen}>
         <BulkConnectSheet
           allCodes={allCodes}
           label={label}
@@ -802,61 +806,65 @@ export default function RelationshipEditor({
             })
           }
         />
-      )}
+      </Presence>
 
       {/* Composer */}
-      {compose && (
-        <Composer
-          from={compose.from}
-          to={compose.to}
-          label={label}
-          types={types}
-          busy={busy}
-          onSwap={() => setCompose((c) => (c ? { from: c.to, to: c.from } : c))}
-          onCancel={() => setCompose(null)}
-          onSubmit={(input) =>
-            run(async () => {
-              let typeId = input.typeId;
-              if (input.newType) {
-                const t = await upsertRelationshipType(input.newType);
-                typeId = t.id;
-              }
-              await addRelationship({
-                typeId,
-                from: compose.from,
-                to: compose.to,
-                direction: input.direction,
-              });
-              setCompose(null);
-              setSelected(compose.from);
-            }, "Relationship added")
-          }
-        />
-      )}
+      <Presence show={!!compose}>
+        {compose && (
+          <Composer
+            from={compose.from}
+            to={compose.to}
+            label={label}
+            types={types}
+            busy={busy}
+            onSwap={() => setCompose((c) => (c ? { from: c.to, to: c.from } : c))}
+            onCancel={() => setCompose(null)}
+            onSubmit={(input) =>
+              run(async () => {
+                let typeId = input.typeId;
+                if (input.newType) {
+                  const t = await upsertRelationshipType(input.newType);
+                  typeId = t.id;
+                }
+                await addRelationship({
+                  typeId,
+                  from: compose.from,
+                  to: compose.to,
+                  direction: input.direction,
+                });
+                setCompose(null);
+                setSelected(compose.from);
+              }, "Relationship added")
+            }
+          />
+        )}
+      </Presence>
 
       {/* Edge editor */}
-      {editEdge && (
-        <EdgeEditor
-          rel={editEdge}
-          label={label}
-          types={types}
-          typeById={typeById}
-          busy={busy}
-          onCancel={() => setEditEdge(null)}
-          onDelete={() =>
-            run(async () => {
-              await deleteRelationship(editEdge.id);
-              setEditEdge(null);
-            }, "Relationship deleted")
-          }
-          onSave={(fields) =>
-            run(async () => {
-              await updateRelationship(editEdge.id, fields);
-              setEditEdge(null);
-            }, "Relationship updated")
-          }
-        />
-      )}
+      <Presence show={!!editEdge}>
+        {editEdge && (
+          <EdgeEditor
+            rel={editEdge}
+            label={label}
+            types={types}
+            typeById={typeById}
+            busy={busy}
+            onCancel={() => setEditEdge(null)}
+            onDelete={() =>
+              run(async () => {
+                await deleteRelationship(editEdge.id);
+                setEditEdge(null);
+              }, "Relationship deleted")
+            }
+            onSave={(fields) =>
+              run(async () => {
+                await updateRelationship(editEdge.id, fields);
+                setEditEdge(null);
+              }, "Relationship updated")
+            }
+          />
+        )}
+      </Presence>
     </div>,
     document.body,
   );

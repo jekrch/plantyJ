@@ -13,6 +13,32 @@
   --color-ink-faint: #56685a;
   --color-accent: #7fb069;
   --color-accent-dim: #5a8c4a;
+
+  /* Motion vocabulary (mirrored in src/motion.ts). Arrivals decelerate,
+     departures accelerate and run shorter. These become `ease-out-soft` etc. */
+  --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out-glide: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-quick: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+:root {
+  --dur-micro: 120ms;
+  --dur-fast: 180ms;
+  --dur-base: 280ms;
+  --dur-slow: 420ms;
+  /* How far things travel as they come and go, and the stagger step between
+     siblings. Reduced motion zeroes these, leaving the fades. */
+  --travel: 1;
+  --stagger: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --travel: 0;
+    --stagger: 0;
+  }
 }
 
 @layer base {
@@ -28,7 +54,7 @@
   }
 
   body {
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     background-color: var(--color-surface);
     color: var(--color-ink);
     -webkit-font-smoothing: antialiased;
@@ -36,11 +62,29 @@
   }
 }
 
-button, 
-[type="button"], 
-[type="submit"], 
+button,
+[type="button"],
+[type="submit"],
 [type="reset"] {
   cursor: pointer;
+}
+
+/* One keyboard focus style everywhere: a thin accent ring, the weight of the
+   active-segment underline, offset from the control by the surface colour. */
+:where(button, a, [role="button"], [role="tab"], [tabindex]):focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--color-accent) 60%, transparent);
+  outline-offset: 2px;
+  transition: outline-color var(--dur-micro) ease-out;
+}
+
+/* Press feedback for plain buttons that don't set their own transform. */
+:where(.press):active:not(:disabled) {
+  transform: scale(0.97);
+}
+:where(.press) {
+  transition-property: color, background-color, border-color, opacity, transform;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease-out-glide);
 }
 
 .panel-item {
@@ -93,7 +137,7 @@ button,
 }
 
 .viewer-btn {
-  @apply flex items-center justify-center h-8 min-w-8 px-2 rounded-md bg-white/10 backdrop-blur-sm text-white/70 hover:text-white hover:bg-white/20 transition-all duration-150 ease-out active:scale-95;
+  @apply flex items-center justify-center h-8 min-w-8 px-2 rounded-md bg-white/10 backdrop-blur-sm text-white/70 hover:text-white hover:bg-white/20 transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-95;
 }
 
 .viewer-btn-accent {
@@ -112,7 +156,7 @@ button,
 }
 
 .viewer-pill {
-  @apply flex items-center gap-1.5 h-7 px-3 rounded-full border border-white/15 bg-white/5 backdrop-blur-md text-[11px] tracking-wide text-white/60 hover:text-white/90 hover:bg-white/12 hover:border-white/25 transition-all duration-150 ease-out active:scale-95 cursor-pointer;
+  @apply flex items-center gap-1.5 h-7 px-3 rounded-full border border-white/15 bg-white/5 backdrop-blur-md text-[11px] tracking-wide text-white/60 hover:text-white/90 hover:bg-white/12 hover:border-white/25 transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-95 cursor-pointer;
 }
 
 .content-container {
@@ -210,7 +254,7 @@ button,
 }
 
 .slide-up-in {
-  animation: slideUpIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: slideUpIn 0.28s var(--ease-out-glide) both;
 }
 
 @keyframes slideDownOut {
@@ -225,7 +269,7 @@ button,
 }
 
 .slide-down-out {
-  animation: slideDownOut 0.22s ease-in forwards;
+  animation: slideDownOut 0.22s var(--ease-in-quick) forwards;
 }
 
 @keyframes nodeSelectBurst {
@@ -294,8 +338,8 @@ button,
    left out — they're the frame, not the contents. */
 .wall-card {
   transition:
-    opacity 420ms cubic-bezier(0.2, 0.7, 0.2, 1),
-    transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    opacity 420ms var(--ease-out-soft),
+    transform 420ms var(--ease-out-soft);
   transition-delay: calc(var(--d, 0) * 30ms);
 }
 
@@ -353,7 +397,7 @@ button,
 }
 
 .tree-grow .tree-node-in {
-  animation: viewFadeIn 250ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation: viewFadeIn 250ms var(--ease-out-soft) backwards;
   animation-delay: calc(var(--t, 0) * 340ms + 130ms);
 }
 
@@ -365,7 +409,7 @@ button,
 /* The food web blooms from its middle outward, `--r` being a node's distance
    from the centre, 0 to 1. The edges fade in behind them as one layer. */
 .web-bloom .web-node-in {
-  animation: viewFadeIn 320ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation: viewFadeIn 320ms var(--ease-out-soft) backwards;
   animation-delay: calc(var(--r, 0) * 280ms);
 }
 
@@ -378,28 +422,23 @@ button,
    then the photo strip in reading order (`--i`, capped so a long strip doesn't
    keep the last thumbnails waiting). */
 .spotlight-rise {
-  animation: viewRiseIn 290ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation: viewRiseIn 290ms var(--ease-out-soft) backwards;
   animation-delay: calc(var(--i, 0) * 45ms);
 }
 
 .spotlight-thumb-in {
-  animation: viewRiseIn 270ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation: viewRiseIn 270ms var(--ease-out-soft) backwards;
   animation-delay: calc(105ms + min(var(--i, 0), 16) * 18ms);
 }
 
-/* The about modal's tabs: each panel rises in as it's switched to, and the
-   plant and zone cards fade in behind it in reading order. */
-.info-tab-in {
-  animation: viewRiseIn 290ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
-}
-
+/* The about modal's plant and zone cards fade in behind their tab's arrival,
+   in reading order. */
 .info-card-in {
   animation: viewFadeIn 270ms ease-out backwards;
   animation-delay: calc(60ms + min(var(--i, 0), 18) * 18ms);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .info-tab-in,
   .info-card-in,
   .tree-grow .tree-branch-in,
   .tree-grow .tree-node-in,
@@ -438,11 +477,11 @@ button,
 }
 
 .float-in {
-  animation: floatIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: floatIn var(--dur-fast) var(--ease-out-glide) both;
 }
 
 .float-out {
-  animation: floatOut 120ms ease-in forwards;
+  animation: floatOut var(--dur-micro) var(--ease-in-quick) forwards;
   pointer-events: none;
 }
 
@@ -456,7 +495,7 @@ button,
 }
 
 .spec-seg-in {
-  animation: specSegIn 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: specSegIn 260ms var(--ease-out-glide) backwards;
   animation-delay: calc(var(--i, 0) * 35ms);
   transform-origin: bottom;
 }
@@ -471,4 +510,426 @@ button,
     animation: none;
     opacity: 0;
   }
+}
+
+/* ── Sheets and dialogs (components/Sheet.tsx) ────────────────────────────────
+   One frame for every overlay that comes and goes. On phones a `sheet` rises
+   from the bottom edge; everywhere else, and for `dialog`, the panel scales up
+   out of a slight drop. Leaving is quicker and accelerates away. A frame with
+   another stacked on top steps back a little. */
+.sheet-backdrop {
+  transition: opacity 320ms var(--ease-out-expo);
+}
+.sheet-backdrop[data-state="closed"] {
+  opacity: 0;
+  transition: opacity 200ms var(--ease-in-quick);
+}
+
+.sheet-panel {
+  transition:
+    transform 320ms var(--ease-out-expo),
+    opacity 320ms var(--ease-out-expo),
+    filter var(--dur-base) ease-out;
+}
+.sheet-panel[data-state="closed"] {
+  opacity: 0;
+  transform: translateY(calc(12px * var(--travel))) scale(calc(1 - 0.06 * var(--travel)));
+  transition:
+    transform 200ms var(--ease-in-quick),
+    opacity 200ms var(--ease-in-quick);
+}
+@media (max-width: 639px) {
+  .sheet-panel[data-variant="sheet"] {
+    transition:
+      transform 380ms var(--ease-out-expo),
+      opacity 240ms var(--ease-out-expo),
+      filter var(--dur-base) ease-out;
+  }
+  .sheet-panel[data-variant="sheet"][data-state="closed"] {
+    opacity: calc(1 - var(--travel) * 0.4);
+    transform: translateY(calc(100% * var(--travel)));
+    transition:
+      transform 240ms var(--ease-in-quick),
+      opacity 240ms var(--ease-in-quick);
+  }
+}
+.sheet-panel[data-receded="true"] {
+  transform: scale(calc(1 - 0.025 * var(--travel)));
+  filter: brightness(0.75);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-panel[data-state="closed"] {
+    opacity: 0;
+  }
+}
+
+/* ── Menus, dropdowns and search panels (components/MenuPanel.tsx) ────────────
+   Grow out of the trigger (origin set inline) and leave quicker than they came.
+   In a list, the first few rows fade in one after another. */
+.menu-panel {
+  transition:
+    opacity var(--dur-fast) var(--ease-out-glide),
+    transform var(--dur-fast) var(--ease-out-glide);
+}
+.menu-panel[data-state="closed"] {
+  opacity: 0;
+  transform: translateY(calc(-4px * var(--travel))) scale(calc(1 - 0.03 * var(--travel)));
+  transition:
+    opacity var(--dur-micro) var(--ease-in-quick),
+    transform var(--dur-micro) var(--ease-in-quick);
+  pointer-events: none;
+}
+.menu-stagger > * {
+  animation: viewFadeIn 200ms ease-out backwards;
+}
+.menu-stagger > :nth-child(2) { animation-delay: calc(12ms * var(--stagger)); }
+.menu-stagger > :nth-child(3) { animation-delay: calc(24ms * var(--stagger)); }
+.menu-stagger > :nth-child(4) { animation-delay: calc(36ms * var(--stagger)); }
+.menu-stagger > :nth-child(5) { animation-delay: calc(48ms * var(--stagger)); }
+.menu-stagger > :nth-child(6) { animation-delay: calc(60ms * var(--stagger)); }
+.menu-stagger > :nth-child(7) { animation-delay: calc(72ms * var(--stagger)); }
+.menu-stagger > :nth-child(n + 8) { animation-delay: calc(84ms * var(--stagger)); }
+
+/* ── Collapsible sections ─────────────────────────────────────────────────────
+   Height via the grid-rows trick; the contents fade in a beat after the section
+   starts opening, so text never shows half-clipped, and fade out as it closes. */
+.collapse-rows {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-base) var(--ease-out-glide);
+}
+.collapse-rows[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.collapse-rows > * {
+  min-height: 0;
+  overflow: hidden;
+}
+.collapse-rows > * > * {
+  opacity: 0;
+  transition: opacity var(--dur-fast) ease-out;
+}
+.collapse-rows[data-open="true"] > * > * {
+  opacity: 1;
+  transition-delay: 60ms;
+}
+
+/* ── Image reveal (components/RevealImg.tsx) ──────────────────────────────────
+   A photo fades up over its placeholder once decoded, settling from a hair
+   larger. The blur is kept to pointer devices: a blur over every arriving
+   card is more than a phone's compositor wants mid-scroll. */
+.img-reveal {
+  opacity: 0;
+  transform: scale(calc(1 + 0.02 * var(--travel)));
+}
+.img-reveal[data-loaded="loaded"] {
+  opacity: var(--reveal-opacity, 1);
+  transform: none;
+  transition:
+    opacity 380ms var(--ease-out-soft),
+    transform 380ms var(--ease-out-soft),
+    filter 380ms var(--ease-out-soft),
+    scale 300ms var(--ease-out-glide);
+}
+.img-reveal[data-loaded="instant"] {
+  opacity: var(--reveal-opacity, 1);
+  transform: none;
+  transition: scale 300ms var(--ease-out-glide);
+}
+@media (hover: hover) {
+  .img-reveal[data-loaded="pending"] {
+    filter: blur(calc(8px * var(--travel)));
+  }
+}
+
+/* Card caption: the text block rises a few pixels just behind the gradient,
+   line by line, when a card's details are revealed. */
+.panel-overlay > * {
+  transform: translateY(calc(4px * var(--travel)));
+  transition: transform var(--dur-base) var(--ease-out-glide);
+}
+.panel-item:hover .panel-overlay > *,
+.panel-item:focus-within .panel-overlay > *,
+.panel-item.panel-selected .panel-overlay > * {
+  transform: none;
+}
+.panel-overlay > :nth-child(2) { transition-delay: calc(30ms * var(--stagger)); }
+.panel-overlay > :nth-child(3) { transition-delay: calc(60ms * var(--stagger)); }
+.panel-overlay > :nth-child(n + 4) { transition-delay: calc(90ms * var(--stagger)); }
+
+/* A card filtered off the wall fades out where it stood while the rest close
+   up around it. */
+@keyframes wallGhostOut {
+  to {
+    opacity: 0;
+    transform: scale(calc(1 - 0.04 * var(--travel)));
+  }
+}
+.wall-ghost {
+  animation: wallGhostOut var(--dur-fast) var(--ease-in-quick) forwards;
+}
+
+/* ── Switching views (src/viewTransition.ts) ──────────────────────────────────
+   The old view slides a little toward the side it lies on in the tab order
+   and fades; the new one arrives from the other side (`--vt-shift`, set on
+   <html> for the length of the transition). The header and the tabs are
+   captured on their own so they hold still, the tabs gliding if they change
+   place. A thumbnail that leads to a spotlight grows into its hero. */
+/* Named only while a transition runs: a name makes its element a backdrop
+   root, which would cut the header's blur off from the page beneath it. */
+html[data-vt] .vt-header {
+  view-transition-name: site-header;
+}
+html[data-vt] .vt-tabs {
+  view-transition-name: view-tabs;
+}
+html[data-vt-shared] .vt-hero {
+  view-transition-name: spotlight-hero;
+}
+
+/* The fade and the slide are separate animations. The two fades share one
+   duration and curve, so the old and new views' opacities always sum to one:
+   with the browser's plus-lighter blend that is a clean crossfade. Offset or
+   mismatched fades leave both half-transparent mid-way, and the page dips
+   toward black. The slides can then ease however suits them. */
+@keyframes vtFadeOut {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vtFadeIn {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes vtSlideOut {
+  to {
+    transform: translateX(calc(var(--vt-shift, 0px) * -1 * var(--travel)));
+  }
+}
+@keyframes vtSlideIn {
+  from {
+    transform: translateX(calc(var(--vt-shift, 0px) * var(--travel)));
+  }
+}
+::view-transition-old(root) {
+  animation:
+    vtFadeOut 300ms var(--ease-in-out) both,
+    vtSlideOut 300ms var(--ease-in-quick) both;
+}
+::view-transition-new(root) {
+  animation:
+    vtFadeIn 300ms var(--ease-in-out) both,
+    vtSlideIn 380ms var(--ease-out-expo) both;
+}
+::view-transition-group(view-tabs) {
+  animation-duration: 360ms;
+  animation-timing-function: var(--ease-out-expo);
+  /* Above the header. In the tree and web views the tabs sit inside the
+     header, whose snapshot leaves a blank slot where they were lifted out;
+     stacked under it, the tabs vanish behind that slot and the bar reads as
+     an empty dark band for the whole transition. */
+  z-index: 2;
+}
+::view-transition-group(site-header) {
+  z-index: 1;
+}
+/* The header holds still: it takes its new shape on the first frame rather
+   than crossfading. Moving to the tree or web view (or back) brings the view
+   tabs into the header or out of it, so the old and new snapshots differ in
+   height. Morphed into each other, they stretch and fade at once, and the
+   bar dims midway. The tabs glide into or out of their slot on their own. */
+::view-transition-group(site-header),
+::view-transition-new(site-header) {
+  animation: none;
+}
+::view-transition-old(site-header) {
+  display: none;
+}
+::view-transition-group(spotlight-hero) {
+  animation-duration: 460ms;
+  animation-timing-function: var(--ease-out-expo);
+}
+::view-transition-old(spotlight-hero),
+::view-transition-new(spotlight-hero) {
+  /* Both pictures fill the morphing box; crossfade between crop and fit. */
+  height: 100%;
+  object-fit: cover;
+}
+/* A spotlight that arrived by a step or a morph skips its own rise (set once
+   on mount by SpotlightView, so it never comes back on and replays). */
+[data-arrival="stepped"] .spotlight-rise,
+[data-arrival="stepped"] .spotlight-thumb-in,
+[data-arrival="morphed"] .vt-hero {
+  animation: none;
+}
+
+/* ── Loading stand-ins (StatusStates.tsx) ─────────────────────────────────── */
+.wall-skeleton {
+  transition: opacity 500ms var(--ease-out-soft);
+}
+.wall-skeleton[data-state="open"] {
+  opacity: 1;
+  /* Fast loads never show it. */
+  transition-delay: 150ms;
+}
+.wall-skeleton[data-state="closed"] {
+  opacity: 0;
+}
+
+@keyframes graphBranchLoop {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0.2;
+  }
+  45%,
+  70% {
+    stroke-dashoffset: 0;
+    opacity: 0.7;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes graphNodeLoop {
+  0%,
+  20% {
+    opacity: 0.15;
+  }
+  50%,
+  70% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0.15;
+  }
+}
+.graph-skeleton path {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-dasharray: 1;
+  animation: graphBranchLoop 1.6s var(--ease-in-out) infinite both;
+}
+.graph-skeleton circle {
+  fill: currentColor;
+  animation: graphNodeLoop 1.6s ease-in-out infinite both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .graph-skeleton path,
+  .graph-skeleton circle,
+  .shimmer {
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
+/* The filter count pops in when the first filter is set. */
+@keyframes badgeIn {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 - 0.5 * var(--travel)));
+  }
+}
+.filter-badge {
+  animation: badgeIn var(--dur-base) var(--ease-out-glide) backwards;
+}
+
+/* ── Header ──────────────────────────────────────────────────────────────────
+   The sprout draws itself in on first paint. Once the page scrolls, the
+   header's bottom edge firms up and casts a faint shadow over the wall. */
+@keyframes logoDraw {
+  from {
+    stroke-dashoffset: 40;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.logo-sprout {
+  transform-origin: center;
+}
+.logo-sprout path {
+  stroke-dasharray: 40;
+  animation: logoDraw 700ms var(--ease-out-soft) 150ms backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo-sprout path {
+    animation: none;
+  }
+}
+
+@keyframes headerSettle {
+  from {
+    border-bottom-color: color-mix(in srgb, var(--color-ink-faint) 12%, transparent);
+    box-shadow: 0 10px 24px -18px rgb(0 0 0 / 0);
+  }
+  to {
+    border-bottom-color: color-mix(in srgb, var(--color-ink-faint) 30%, transparent);
+    box-shadow: 0 10px 24px -18px rgb(0 0 0 / 0.7);
+  }
+}
+/* The frosted background sits on a layer of its own: a backdrop-filter on the
+   header itself would make it the containing block for the fixed dialogs
+   that the account menu opens from inside it. */
+.site-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  backdrop-filter: blur(12px) saturate(1.1);
+}
+/* While it's captured for a view transition, the header is a backdrop root
+   (that comes with a view-transition-name), so the blur has nothing to blur
+   and a translucent snapshot would show the moving page through it. Solid
+   for those few hundred milliseconds; nobody can tell 92% from 100%. */
+html[data-vt] .site-header::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--color-surface);
+}
+@supports (animation-timeline: scroll()) {
+  .site-header {
+    animation: headerSettle linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 48px;
+  }
+}
+
+/* Guided tour tooltips arrive like the app's own popovers. */
+.react-joyride__tooltip {
+  --float-shift: 6px;
+  animation: floatIn 260ms var(--ease-out-glide) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .react-joyride__tooltip {
+    animation: viewFadeIn 180ms ease-out both;
+  }
+}
+
+/* ── Tab switches (hooks/useTabTransition.ts) ─────────────────────────────────
+   Out, then in: the old panel slips toward the tab you left and fades, the new
+   one arrives from the side you're heading to. `--tab-dir` is 1 moving right
+   along the strip, -1 moving left. Enter fills backwards only, so no transform
+   lingers on the panel once it has landed. */
+@keyframes tabOut {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--tab-dir, 1) * -12px * var(--travel)));
+  }
+}
+@keyframes tabIn {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--tab-dir, 1) * 16px * var(--travel)));
+  }
+}
+.tab-exit {
+  animation: tabOut 140ms var(--ease-in-quick) forwards;
+  pointer-events: none;
+}
+.tab-enter {
+  animation: tabIn 300ms var(--ease-out-glide) backwards;
 }

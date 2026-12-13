@@ -33,7 +33,7 @@ export function RankSelector({
             type="button"
             aria-selected={active}
             onClick={() => onChange(r.id)}
-            className={`px-2.5 py-1 text-[10px] uppercase tracking-widest rounded-md transition-colors ${
+            className={`press px-2.5 py-1 text-[10px] uppercase tracking-widest rounded-md transition-[color,background-color,box-shadow,transform] duration-200 ${
               active
                 ? "bg-accent/20 text-accent ring-1 ring-inset ring-accent/40"
                 : "bg-white/3 text-ink-muted ring-1 ring-inset ring-white/5 hover:text-ink hover:bg-white/5"

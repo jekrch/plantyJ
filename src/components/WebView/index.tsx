@@ -38,6 +38,7 @@ import {
   type PositionedEdge,
   type PositionedNode,
 } from "./layout";
+import MenuPanel from "../MenuPanel";
 
 interface Props {
   organisms: Organism[];
@@ -221,6 +222,7 @@ export default function WebView({
     gestureMovedRef,
     transform,
     ready,
+    fadeIn,
     fitToView,
     zoomBy,
     centerOn,
@@ -526,7 +528,7 @@ export default function WebView({
               transformOrigin: "0 0",
               display: "block",
               opacity: ready ? 1 : 0,
-              transition: "opacity 220ms ease-out",
+              transition: fadeIn ? "opacity 220ms ease-out" : "none",
               overflow: "visible",
             }}
             className={ready ? "web-bloom" : undefined}
@@ -777,7 +779,7 @@ export default function WebView({
             </CtrlBtn>
           </div>
 
-          {searchOpen && (
+          <MenuPanel open={searchOpen} origin="top right">
             <WebSearchPanel
               searchQuery={searchQuery}
               setSearchQuery={setSearchQuery}
@@ -789,7 +791,7 @@ export default function WebView({
               selectNode={selectSearchNode}
               onKeyDown={onSearchKeyDown}
             />
-          )}
+          </MenuPanel>
         </div>
 
         {/* Type filter chips */}

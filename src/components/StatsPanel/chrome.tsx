@@ -1,11 +1,14 @@
 import { Sparkles } from "lucide-react";
+import CountUp from "../CountUp";
 
 export function HeroBanner({ days, firstDate }: { days: number; firstDate: string | null }) {
   return (
     <div className="relative overflow-hidden rounded-md border border-accent/20 bg-gradient-to-br from-accent/10 via-white/3 to-transparent px-5 py-4">
       <div className="flex items-baseline gap-3 flex-wrap">
         <Sparkles size={14} strokeWidth={1.5} className="stroke-accent flex-shrink-0" />
-        <span className="font-display text-3xl text-ink tabular-nums tracking-tight">{days}</span>
+        <span className="font-display text-3xl text-ink tabular-nums tracking-tight">
+          <CountUp value={days} duration={900} fromZero />
+        </span>
         <span className="text-[10px] uppercase tracking-widest text-ink-muted">
           {days === 1 ? "day" : "days"} of plantyJ
         </span>
@@ -36,7 +39,9 @@ export function StatTileRow({ tiles }: { tiles: Tile[] }) {
             <t.icon size={11} strokeWidth={1.5} className="stroke-ink-muted" />
             <span className="text-[9px] uppercase tracking-widest">{t.label}</span>
           </div>
-          <p className="font-display text-xl text-ink tabular-nums leading-none">{t.value}</p>
+          <p className="font-display text-xl text-ink tabular-nums leading-none">
+            {typeof t.value === "number" ? <CountUp value={t.value} fromZero /> : t.value}
+          </p>
           {t.hint && <p className="text-[10px] text-ink-faint mt-1 font-mono">{t.hint}</p>}
         </div>
       ))}

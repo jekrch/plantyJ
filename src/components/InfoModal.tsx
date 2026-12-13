@@ -11,7 +11,6 @@ import {
   X,
   ExternalLink,
   Sprout,
-  Github,
   BugIcon,
   Building,
   Flower,
@@ -32,9 +31,33 @@ import type {
   ZonePic,
 } from "../types";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { usePresence } from "../hooks/usePresence";
+import { useTabTransition } from "../hooks/useTabTransition";
+import { EASE, presenceTransition } from "../motion";
 import { imageSrc } from "../data/source";
 import StatsPanel from "./StatsPanel";
 import TelegramChat from "./TelegramChat";
+import RevealImg from "./RevealImg";
+
+// lucide 1.x dropped brand icons; this keeps the old stroke-style GitHub mark.
+function GithubMark({ size, strokeWidth }: { size: number; strokeWidth: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
+      <path d="M9 18c-4.51 2-5-2-7-2" />
+    </svg>
+  );
+}
 
 export type Tab = "about" | "stats" | "plants" | "zones";
 
@@ -77,53 +100,22 @@ interface ZoneEntry {
   count: number;
 }
 
-// Entrance uses a soft "ease-out expo" for a settling, spring-like feel;
-// exit accelerates away faster so dismissal feels responsive.
-const ENTER_MS = 320;
-const EXIT_MS = 200;
-const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
-const EASE_IN = "cubic-bezier(0.4, 0, 1, 1)";
-
 const TABS: { id: Tab; label: string }[] = [
   { id: "about", label: "About" },
   { id: "stats", label: "Stats" },
   { id: "plants", label: "Plants" },
   { id: "zones", label: "Zones" },
 ];
+const TAB_IDS = TABS.map((t) => t.id);
 
 export default function InfoModal(props: Props) {
-  const { open } = props;
-  const [mounted, setMounted] = useState(open);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setMounted(true);
-      // Two rAFs: the first lets the browser paint the initial hidden
-      // state, the second flips to visible so the entrance transition
-      // actually has a "from" frame to animate from.
-      let raf2 = 0;
-      const raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => setVisible(true));
-      });
-      return () => {
-        cancelAnimationFrame(raf1);
-        cancelAnimationFrame(raf2);
-      };
-    } else if (mounted) {
-      setVisible(false);
-      const t = setTimeout(() => setMounted(false), EXIT_MS);
-      return () => clearTimeout(t);
-    }
-  }, [open, mounted]);
-
+  const { mounted, visible } = usePresence(props.open);
   if (!mounted) return null;
   return <InfoModalContent {...props} visible={visible} />;
 }
 
 // Inset of the underline from each edge of its tab button.
 const INDICATOR_INSET = 8;
-const INDICATOR_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 function TabBar({ tab, onTabChange }: { tab: Tab; onTabChange: (tab: Tab) => void }) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -180,7 +172,7 @@ function TabBar({ tab, onTabChange }: { tab: Tab; onTabChange: (tab: Tab) => voi
           style={{
             left: indicator.left,
             width: indicator.width,
-            transition: `left 320ms ${INDICATOR_EASE}, width 320ms ${INDICATOR_EASE}`,
+            transition: `left 320ms ${EASE.outGlide}, width 320ms ${EASE.outGlide}`,
           }}
         />
       )}
@@ -209,6 +201,13 @@ function InfoModalContent({
 }: Props & { visible: boolean }) {
   const tab = activeTab;
   const containerRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const tabT = useTabTransition(tab, TAB_IDS);
+  const shown = tabT.shown;
+  // Each tab starts at its top, at the moment it swaps in.
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [shown]);
 
   useBodyScrollLock(containerRef);
 
@@ -290,7 +289,7 @@ function InfoModalContent({
         className="absolute inset-0 bg-black/70 backdrop-blur-sm"
         style={{
           opacity: visible ? 1 : 0,
-          transition: `opacity ${visible ? ENTER_MS : EXIT_MS}ms ${visible ? EASE_OUT : EASE_IN}`,
+          transition: presenceTransition(visible, ["opacity"]),
         }}
         onClick={handleClose}
         aria-hidden="true"
@@ -301,10 +300,7 @@ function InfoModalContent({
         style={{
           opacity: visible ? 1 : 0,
           transform: visible ? "scale(1) translateY(0)" : "scale(0.94) translateY(12px)",
-          transition: [
-            `opacity ${visible ? ENTER_MS : EXIT_MS}ms ${visible ? EASE_OUT : EASE_IN}`,
-            `transform ${visible ? ENTER_MS : EXIT_MS}ms ${visible ? EASE_OUT : EASE_IN}`,
-          ].join(", "),
+          transition: presenceTransition(visible),
           willChange: "opacity, transform",
         }}
       >
@@ -339,12 +335,17 @@ function InfoModalContent({
 
         <TabBar tab={tab} onTabChange={onTabChange} />
 
-        <div className="flex-1 overflow-y-auto info-modal-scroll thin-scroll">
-          {/* Keyed on the tab so each switch replays the arrival (`.info-tab-in`
-              in index.css). */}
-          <div key={tab} className="info-tab-in">
-            {tab === "about" && <AboutPanel />}
-            {tab === "stats" && (
+        <div ref={scrollRef} className="flex-1 overflow-y-auto info-modal-scroll thin-scroll">
+          {/* Out, then in, in the direction of travel along the tab bar; keyed
+              on the shown tab so its cards replay their arrival. */}
+          <div
+            key={shown}
+            className={tabT.className}
+            style={tabT.style}
+            onAnimationEnd={tabT.onAnimationEnd}
+          >
+            {shown === "about" && <AboutPanel />}
+            {shown === "stats" && (
               <StatsPanel
                 organisms={activeOrganisms}
                 allOrganisms={organisms}
@@ -357,10 +358,10 @@ function InfoModalContent({
                 onShowEcoFit={onShowEcoFit}
               />
             )}
-            {tab === "plants" && (
+            {shown === "plants" && (
               <OrganismsPanel entries={organismEntries} onFilter={onSpotlightOrganism} />
             )}
-            {tab === "zones" && <ZonesPanel entries={zoneEntries} onFilter={onSpotlightZone} />}
+            {shown === "zones" && <ZonesPanel entries={zoneEntries} onFilter={onSpotlightZone} />}
           </div>
         </div>
       </div>
@@ -397,7 +398,7 @@ function AboutPanel() {
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 text-xs text-ink-muted hover:text-accent transition-colors px-3 py-1.5 rounded-md bg-white/5 hover:bg-white/8 border border-ink-faint/20"
           >
-            <Github size={12} strokeWidth={1.5} />
+            <GithubMark size={12} strokeWidth={1.5} />
             github.com/jekrch/plantyJ
           </a>
         </div>
@@ -671,14 +672,15 @@ function EntryCard({
     >
       <div className="relative aspect-square overflow-hidden bg-surface">
         {image ? (
-          <img
+          <RevealImg
             src={imageSrc(image, 400)}
             alt={altLabel}
             loading="lazy"
             decoding="async"
-            className={`absolute inset-0 w-full h-full object-cover transition-transform duration-300 ease-in-out will-change-transform ${
+            data-vt-thumb
+            className={`absolute inset-0 w-full h-full object-cover ${
               interactive ? "group-hover:scale-[1.02]" : ""
-            } ${removed ? "grayscale opacity-60" : ""}`}
+            } ${removed ? "grayscale [--reveal-opacity:0.6]" : ""}`}
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center text-ink-faint text-[10px] font-mono">

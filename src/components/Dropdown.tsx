@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
+import MenuPanel from "./MenuPanel";
 
 export interface DropdownOption {
   value: string;
@@ -72,40 +73,42 @@ export function Dropdown({
         <ChevronDown
           size={14}
           strokeWidth={1.5}
-          className={`text-ink-faint shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+          className={`text-ink-faint shrink-0 transition-transform duration-(--dur-base) ease-out-glide ${open ? "rotate-180" : ""}`}
         />
       </button>
 
-      {open && (
-        <div className="absolute z-30 left-0 right-0 mt-1 max-h-60 overflow-y-auto thin-scroll rounded-md bg-surface-raised ring-1 ring-inset ring-white/10 shadow-lg shadow-black/40 py-1">
-          {options.map((opt) => {
-            const active = opt.value === value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => {
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-                className={`w-full flex items-center justify-between gap-3 px-2.5 py-1.5 text-left text-sm transition-colors ${
-                  active ? "text-accent bg-accent/5" : "text-ink-muted hover:text-ink hover:bg-white/5"
-                }`}
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  {active && (
-                    <span className="inline-block w-1 h-1 rounded-full bg-accent shrink-0" />
-                  )}
-                  <span className="truncate">{opt.label}</span>
-                </span>
-                {opt.hint && (
-                  <span className="text-[10px] font-mono text-accent/70 shrink-0">{opt.hint}</span>
+      <MenuPanel
+        open={open}
+        stagger
+        className="absolute z-30 left-0 right-0 mt-1 max-h-60 overflow-y-auto thin-scroll rounded-md bg-surface-raised ring-1 ring-inset ring-white/10 shadow-lg shadow-black/40 py-1"
+      >
+        {options.map((opt) => {
+          const active = opt.value === value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => {
+                onChange(opt.value);
+                setOpen(false);
+              }}
+              className={`w-full flex items-center justify-between gap-3 px-2.5 py-1.5 text-left text-sm transition-colors ${
+                active ? "text-accent bg-accent/5" : "text-ink-muted hover:text-ink hover:bg-white/5"
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                {active && (
+                  <span className="inline-block w-1 h-1 rounded-full bg-accent shrink-0" />
                 )}
-              </button>
-            );
-          })}
-        </div>
-      )}
+                <span className="truncate">{opt.label}</span>
+              </span>
+              {opt.hint && (
+                <span className="text-[10px] font-mono text-accent/70 shrink-0">{opt.hint}</span>
+              )}
+            </button>
+          );
+        })}
+      </MenuPanel>
     </div>
   );
 }

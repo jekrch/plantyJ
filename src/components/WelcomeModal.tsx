@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Cloud, Sprout, X } from "lucide-react";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { setSourceMode } from "../data/source";
 import { markWelcomeSeen } from "./welcomeSeen";
+import { usePresence } from "../hooks/usePresence";
+import { presenceTransition } from "../motion";
 
-// Matches InfoModal's entrance/exit feel.
-const ENTER_MS = 320;
-const EXIT_MS = 200;
-const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
-const EASE_IN = "cubic-bezier(0.4, 0, 1, 1)";
 
 interface Props {
   open: boolean;
@@ -20,28 +17,7 @@ interface Props {
  * that visitors can start their own, Drive-backed one from the cloud menu.
  */
 export default function WelcomeModal({ open, onClose }: Props) {
-  const [mounted, setMounted] = useState(open);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setMounted(true);
-      // Two rAFs so the entrance transition has a "from" frame to animate from.
-      let raf2 = 0;
-      const raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => setVisible(true));
-      });
-      return () => {
-        cancelAnimationFrame(raf1);
-        cancelAnimationFrame(raf2);
-      };
-    } else if (mounted) {
-      setVisible(false);
-      const t = setTimeout(() => setMounted(false), EXIT_MS);
-      return () => clearTimeout(t);
-    }
-  }, [open, mounted]);
-
+  const { mounted, visible } = usePresence(open);
   if (!mounted) return null;
   return <WelcomeModalContent onClose={onClose} visible={visible} />;
 }
@@ -70,10 +46,7 @@ function WelcomeModalContent({ onClose, visible }: Omit<Props, "open"> & { visib
     setSourceMode("drive");
   };
 
-  const transition = [
-    `opacity ${visible ? ENTER_MS : EXIT_MS}ms ${visible ? EASE_OUT : EASE_IN}`,
-    `transform ${visible ? ENTER_MS : EXIT_MS}ms ${visible ? EASE_OUT : EASE_IN}`,
-  ].join(", ");
+  const transition = presenceTransition(visible);
 
   return (
     <div
@@ -84,10 +57,10 @@ function WelcomeModalContent({ onClose, visible }: Omit<Props, "open"> & { visib
       aria-label="Welcome to PlantyJ"
     >
       <div
-        className="absolute inset-0 bg-black/70"
+        className="absolute inset-0 bg-black/70 backdrop-blur-sm"
         style={{
           opacity: visible ? 1 : 0,
-          transition: `opacity ${visible ? ENTER_MS : EXIT_MS}ms ${visible ? EASE_OUT : EASE_IN}`,
+          transition: presenceTransition(visible, ["opacity"]),
         }}
         onClick={handleClose}
         aria-hidden="true"

@@ -30,20 +30,14 @@ export default function SortControl({ activeSort, onSort }: SortControlProps) {
           </span>
           <ChevronDown
             size={14}
-            className={`text-ink-faint transition-transform duration-200 ${
+            className={`text-ink-faint transition-transform duration-(--dur-base) ease-out-glide ${
               open ? "rotate-180" : ""
             }`}
           />
         </span>
       </button>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateRows: open ? "1fr" : "0fr",
-          transition: "grid-template-rows 200ms ease-out",
-        }}
-      >
+      <div className="collapse-rows" data-open={open} inert={!open}>
         <div className="overflow-hidden">
           <div>
             {SORT_OPTIONS.map((opt) => {

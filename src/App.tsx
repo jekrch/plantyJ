@@ -13,21 +13,28 @@ import { applyFilters, hasActiveFilters } from "./utils/filtering.ts";
 import { activeOrganisms, buildRemovedSet, fullyRemovedShortCodes } from "./utils/removed.ts";
 import MasonryGrid from "./components/MasonryGrid";
 import BackgroundEchoes from "./components/BackgroundEchoes";
-import { SpinnerState, ErrorState, EmptyState, SignInState } from "./components/StatusStates";
+import {
+  SpinnerState,
+  ErrorState,
+  EmptyState,
+  SignInState,
+  WallSkeleton,
+  GraphSkeleton,
+} from "./components/StatusStates";
 import SourceMenu from "./components/SourceMenu";
 import { getSourceMode, isWritable } from "./data/source";
 import { hasSeenWelcome } from "./components/welcomeSeen";
 import GardenTour from "./components/GardenTour";
 import ViewModeControl from "./components/ViewModeControl";
+import { Presence } from "./components/Sheet";
 import type { Organism } from "./types";
 import { useOrganismData } from "./hooks/useOrganismData";
 import { useViewState } from "./hooks/useViewState";
 import { useOrganismViewer } from "./hooks/useOrganismViewer";
 import { lazyWithPreload, preloadWhenIdle } from "./lazy";
+import { EASE, prefersReducedMotion } from "./motion";
+import { registerViewLoader } from "./viewTransition";
 
-function prefersReducedMotion() {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
 
 /**
  * Everything below is split out of the initial bundle. The gallery is what the
@@ -43,6 +50,12 @@ const WebView = lazyWithPreload(() => import("./components/WebView"));
 const SpotlightView = lazyWithPreload(() => import("./components/SpotlightView"));
 const AddEntrySheet = lazyWithPreload(() => import("./components/AddEntrySheet"));
 const WelcomeModal = lazyWithPreload(() => import("./components/WelcomeModal"));
+
+// Switching to a view waits for its chunk (see viewTransition.ts).
+registerViewLoader("tree", TreeView.load);
+registerViewLoader("web", WebView.load);
+registerViewLoader("plant", SpotlightView.load);
+registerViewLoader("zone", SpotlightView.load);
 
 export default function App() {
   const data = useOrganismData();
@@ -159,6 +172,7 @@ export default function App() {
   >([]);
 
   const headerRef = useRef<HTMLElement>(null);
+  const logoRef = useRef<SVGSVGElement>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   const [addOpen, setAddOpen] = useState(false);
   const writable = isWritable();
@@ -228,14 +242,22 @@ export default function App() {
       {viewMode === "gallery" && <BackgroundEchoes organismPositions={organismPositions} />}
       <header
         ref={headerRef}
-        className="sticky top-0 z-40 bg-surface/95 border-b border-ink-faint/30"
+        className="vt-header site-header sticky top-0 z-40 border-b border-ink-faint/30"
       >
         <div className="content-container px-1 py-0 flex items-center justify-between">
           <div className="flex items-center gap-2 px-2 py-2">
-            <Sprout size={22} strokeWidth={1.5} className="stroke-accent" />
+            <Sprout ref={logoRef} size={22} strokeWidth={1.5} className="logo-sprout stroke-accent" />
             <h1
               className="font-display font-bold text-xl tracking-tight text-ink cursor-pointer"
-              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              onClick={() => {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                if (!prefersReducedMotion()) {
+                  logoRef.current?.animate(
+                    [{ transform: "scale(1)" }, { transform: "scale(1.12)" }, { transform: "scale(1)" }],
+                    { duration: 320, easing: EASE.outGlide },
+                  );
+                }
+              }}
             >
               PlantyJ
             </h1>
@@ -245,7 +267,7 @@ export default function App() {
               <button
                 onClick={() => setAddOpen(true)}
                 data-tour="add"
-                className="flex items-center justify-center h-8 w-8 rounded-md text-ink-muted hover:text-ink hover:bg-white/5 transition-colors"
+                className="press flex items-center justify-center h-8 w-8 rounded-md text-ink-muted hover:text-ink hover:bg-white/5 transition-colors"
                 title="Add photos"
                 aria-label="Add photos"
               >
@@ -257,7 +279,7 @@ export default function App() {
             </div>
             <button
               onClick={view.handleOpenInfo}
-              className="flex items-center justify-center h-8 w-8 rounded-md text-ink-muted hover:text-ink hover:bg-white/5 transition-colors"
+              className="press flex items-center justify-center h-8 w-8 rounded-md text-ink-muted hover:text-ink hover:bg-white/5 transition-colors"
               title="About this site"
               aria-label="About this site"
             >
@@ -270,7 +292,7 @@ export default function App() {
           (viewMode === "tree" || viewMode === "web") && (
             <div
               data-tour="views"
-              className="content-container px-1 pt-2 pb-3 border-t border-ink-faint/20"
+              className="vt-tabs content-container px-1 pt-2 pb-3 border-t border-ink-faint/20"
             >
               <ViewModeControl
                 mode={viewMode}
@@ -289,7 +311,7 @@ export default function App() {
           organisms.length > 0 &&
           viewMode !== "tree" &&
           viewMode !== "web" && (
-            <div data-tour="views" className="pt-2 pb-3">
+            <div data-tour="views" className="vt-tabs pt-2 pb-3">
               <ViewModeControl
                 mode={viewMode}
                 subjectCode={view.spotlightCode}
@@ -300,11 +322,16 @@ export default function App() {
               />
             </div>
           )}
-        {(status === "loading" ||
-          (status === "ready" &&
-            organisms.length > 0 &&
-            viewMode === "gallery" &&
-            !imagesLoaded)) && <SpinnerState />}
+        {status === "loading" && (viewMode === "tree" || viewMode === "web") && (
+          <GraphSkeleton />
+        )}
+        {status === "loading" && (viewMode === "plant" || viewMode === "zone") && <SpinnerState />}
+        <WallSkeleton
+          show={
+            (status === "loading" && viewMode === "gallery") ||
+            (status === "ready" && organisms.length > 0 && viewMode === "gallery" && !imagesLoaded)
+          }
+        />
         {status === "error" && <ErrorState />}
         {status === "needs-auth" && <SignInState headerHeight={headerHeight} />}
         {status === "ready" && organisms.length === 0 && (
@@ -368,7 +395,7 @@ export default function App() {
       </main>
 
       {status === "ready" && organisms.length > 0 && viewMode === "tree" && (
-        <Suspense fallback={<SpinnerState />}>
+        <Suspense fallback={<GraphSkeleton />}>
           <TreeView
             organisms={activeOrgs}
             speciesByShortCode={data.speciesByShortCode}
@@ -386,7 +413,7 @@ export default function App() {
       )}
 
       {status === "ready" && organisms.length > 0 && viewMode === "web" && (
-        <Suspense fallback={<SpinnerState />}>
+        <Suspense fallback={<GraphSkeleton />}>
           <WebView
             organisms={activeOrgs}
             organismRecords={data.organismRecords}
@@ -452,15 +479,16 @@ export default function App() {
         </Suspense>
       )}
 
-      {writable && addOpen && (
-        <Suspense fallback={null}>
-          <AddEntrySheet
-            open={addOpen}
-            onClose={() => setAddOpen(false)}
-            organismRecords={data.organismRecords}
-            zones={data.zones}
-          />
-        </Suspense>
+      {writable && (
+        <Presence show={addOpen}>
+          <Suspense fallback={null}>
+            <AddEntrySheet
+              onClose={() => setAddOpen(false)}
+              organismRecords={data.organismRecords}
+              zones={data.zones}
+            />
+          </Suspense>
+        </Presence>
       )}
 
       {viewer.openIndex >= 0 && (

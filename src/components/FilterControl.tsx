@@ -9,6 +9,7 @@ import {
 } from "../utils/filtering";
 import FacetSection from "./FacetSection";
 import { ChevronDown, Search, X, XCircle } from "lucide-react";
+import CountUp from "./CountUp";
 
 interface FilterControlProps {
   organisms: Organism[];
@@ -81,13 +82,13 @@ export default function FilterControl({
               FILTER
             </span>
             {active && (
-              <span className="font-display text-[9px] text-surface bg-accent rounded-full w-3.5 h-3.5 flex items-center justify-center leading-none">
-                {count}
+              <span className="filter-badge font-display text-[9px] text-surface bg-accent rounded-full w-3.5 h-3.5 flex items-center justify-center leading-none tabular-nums">
+                <CountUp value={count} duration={300} />
               </span>
             )}
             <ChevronDown
               size={14}
-              className={`text-ink-faint transition-transform duration-200 ${
+              className={`text-ink-faint transition-transform duration-(--dur-base) ease-out-glide ${
                 open ? "rotate-180" : ""
               }`}
             />
@@ -118,13 +119,7 @@ export default function FilterControl({
         )}
       </div>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateRows: open ? "1fr" : "0fr",
-          transition: "grid-template-rows 200ms ease-out",
-        }}
-      >
+      <div className="collapse-rows" data-open={open} inert={!open}>
         <div className="overflow-hidden">
           <div>
             <div className="px-3 pt-2 pb-2">
@@ -213,19 +208,13 @@ export default function FilterControl({
                   )}
                   <ChevronDown
                     size={12}
-                    className={`text-ink-faint transition-transform duration-200 ${
+                    className={`text-ink-faint transition-transform duration-(--dur-base) ease-out-glide ${
                       miscOpen ? "rotate-180" : ""
                     }`}
                   />
                 </span>
               </button>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateRows: miscOpen ? "1fr" : "0fr",
-                  transition: "grid-template-rows 200ms ease-out",
-                }}
-              >
+              <div className="collapse-rows" data-open={miscOpen} inert={!miscOpen}>
                 <div className="overflow-hidden">
                   <div className="px-1 pb-1.5">
                     {[

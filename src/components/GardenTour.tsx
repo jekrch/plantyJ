@@ -12,6 +12,7 @@ import { getSessionUser } from "../data/googleAuth";
 import { useAIFeaturesVisible } from "../hooks/useAIFeatures";
 import { tourSteps, type TourControls, type TourId } from "../data/tours";
 import TourPicker from "./TourPicker";
+import { Presence } from "./Sheet";
 
 // Joyride itself is loaded on demand — most visits never start a tour.
 const TourRunner = lazy(() => import("./TourRunner"));
@@ -189,13 +190,13 @@ export default function GardenTour({ organismCount, ready, controls }: Props) {
 
   return (
     <>
-      {pickerOpen && (
+      <Presence show={pickerOpen}>
         <TourPicker
           organismCount={organismCount}
           onPick={handlePick}
           onClose={() => setPickerOpen(false)}
         />
-      )}
+      </Presence>
       {active && steps.length > 0 && (
         <Suspense fallback={null}>
           <TourRunner steps={steps} run={run} onDone={handleDone} />

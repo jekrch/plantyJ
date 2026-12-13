@@ -77,8 +77,9 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-// Fail closed: an unset/empty ALLOWED_USER_IDS used to grant access to anyone
-// who could reach the chat. Now an unset list means no one is authorized.
+// Fail closed: an unset or empty ALLOWED_USER_IDS authorizes no one, so a
+// deployment that forgets to set it is locked to everyone instead of open to
+// anyone who can reach the chat.
 function isAllowedUser(userId: number | undefined, env: Env): boolean {
   if (!env.ALLOWED_USER_IDS) return false;
   if (userId === undefined) return false;

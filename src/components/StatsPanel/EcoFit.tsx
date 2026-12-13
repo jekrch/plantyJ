@@ -40,7 +40,7 @@ export function EcoFit({
               type="button"
               onClick={() => onSelect(v)}
               title={`Filter gallery to ${ECO_FIT_LABELS[v].toLowerCase()} (${n})`}
-              className="flex items-center justify-center text-[10px] font-mono tabular-nums text-surface/85 hover:text-surface hover:brightness-110 transition-all cursor-pointer"
+              className="flex items-center justify-center text-[10px] font-mono tabular-nums text-surface/85 hover:text-surface hover:brightness-110 transition-[color,filter] cursor-pointer"
               style={{ width: `${pct}%`, backgroundColor: ECO_FIT_COLORS[v] }}
             >
               {pct >= 12 ? `${pct.toFixed(0)}%` : ""}

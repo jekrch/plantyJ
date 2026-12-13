@@ -294,7 +294,7 @@ export default function FooterRoots() {
       {/* Container with a fixed min-height to prevent UI jumping during quote changes */}
       <div className="min-h-[100px] flex items-center justify-center mb-6 max-w-2xl mx-auto px-6">
         <p
-          className={`font-black tracking-widest uppercase text-xs text-center transition-all duration-500 ease-in-out ${
+          className={`font-black tracking-widest uppercase text-xs text-center transition-[opacity,translate,color] duration-500 ease-in-out ${
             isVisible
               ? "opacity-100 translate-y-0 text-white/80"
               : "opacity-0 translate-y-2 text-white/0"
