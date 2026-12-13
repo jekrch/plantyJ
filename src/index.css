@@ -669,7 +669,19 @@ html[data-vt-shared] .vt-hero {
    duration and curve, so the old and new views' opacities always sum to one:
    with the browser's plus-lighter blend that is a clean crossfade. Offset or
    mismatched fades leave both half-transparent mid-way, and the page dips
-   toward black. The slides can then ease however suits them. */
+   toward black. The slides can then ease however suits them.
+
+   The blend is set here rather than left to the browser: WebKit applies its
+   plus-lighter as one more animation in the list, which `animation` below
+   replaces, so in Safari the two views blended normally and the page dipped
+   to black at every switch. */
+::view-transition-image-pair(root) {
+  isolation: isolate;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  mix-blend-mode: plus-lighter;
+}
 @keyframes vtFadeOut {
   to {
     opacity: 0;
