@@ -272,28 +272,6 @@ button,
   animation: slideDownOut 0.22s var(--ease-in-quick) forwards;
 }
 
-@keyframes nodeSelectBurst {
-  0%   { transform: scale(1); opacity: 0.9; }
-  100% { transform: scale(3.8); opacity: 0; }
-}
-
-@keyframes nodeHaloPulse {
-  0%, 100% { opacity: 0.2; }
-  50%       { opacity: 0.52; }
-}
-
-.node-select-burst {
-  animation: nodeSelectBurst 0.9s cubic-bezier(0.1, 0, 0.3, 1) forwards;
-  transform-box: fill-box;
-  transform-origin: center;
-  pointer-events: none;
-}
-
-.node-halo-persist {
-  animation: nodeHaloPulse 2.5s ease-in-out infinite;
-  pointer-events: none;
-}
-
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -932,4 +910,137 @@ html[data-vt] .site-header::before {
 }
 .tab-enter {
   animation: tabIn 300ms var(--ease-out-glide) backwards;
+}
+
+/* ── Selection and focus in the tree and web ─────────────────────────────────
+   One vocabulary for both graphs. The node's body lifts (a small spring, the
+   labels left alone); a selected node gets a ring that draws itself round
+   from twelve o'clock, one ripple outward, then a slow breath. Whatever isn't
+   related to the focused node recedes, eased rather than switched. */
+.node-body {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.node-body[data-lift="hover"] {
+  transform: scale(calc(1 + 0.06 * var(--travel)));
+}
+.node-body[data-lift="active"] {
+  transform: scale(calc(1 + 0.14 * var(--travel)));
+}
+
+.focus-fade {
+  transition:
+    opacity 260ms var(--ease-out-glide),
+    stroke-opacity 260ms var(--ease-out-glide),
+    stroke-width 260ms var(--ease-out-glide),
+    fill-opacity 260ms var(--ease-out-glide),
+    stroke 260ms var(--ease-out-glide),
+    fill 260ms var(--ease-out-glide);
+}
+
+@keyframes selRingDraw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes selRingBreathe {
+  0%,
+  100% {
+    stroke-opacity: 0.9;
+  }
+  50% {
+    stroke-opacity: 0.4;
+  }
+}
+.sel-ring {
+  stroke-dasharray: 1;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: rotate(-90deg);
+  animation:
+    selRingDraw 560ms var(--ease-out-expo) both,
+    selRingBreathe 2.8s ease-in-out 700ms infinite;
+  pointer-events: none;
+}
+
+@keyframes selRipple {
+  from {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(calc(1 + 0.9 * var(--travel)));
+    opacity: 0;
+  }
+}
+.sel-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: selRipple 900ms var(--ease-out-soft) forwards;
+  pointer-events: none;
+}
+
+@keyframes selGlowIn {
+  from {
+    opacity: 0;
+  }
+}
+.sel-glow {
+  animation: selGlowIn 220ms ease-out both;
+  pointer-events: none;
+}
+
+/* Tree: the lineage traced from the root down to the selected node, a link
+   at a time (`--k` is the link's step along the path). */
+@keyframes traceDraw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.lineage-trace {
+  stroke-dasharray: 1;
+  animation: traceDraw 240ms var(--ease-in-out) both;
+  animation-delay: calc(var(--k, 0) * 80ms * var(--stagger));
+  pointer-events: none;
+}
+
+/* Web: the selected node's connections draw outward from it, one after
+   another (`--k`). Drawn from the far end, an edge's dash starts at -1
+   instead of 1. */
+@keyframes flowDraw {
+  from {
+    stroke-dashoffset: var(--from, 1);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.edge-flow {
+  stroke-dasharray: 1;
+  /* Eased at both ends so the line visibly travels out and lands, rather
+     than snapping most of the way there at once. */
+  animation: flowDraw 560ms var(--ease-in-out) both;
+  animation-delay: calc(var(--k, 0) * 40ms * var(--stagger));
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sel-ring {
+    animation: none;
+    stroke-dasharray: none;
+  }
+  .sel-ripple {
+    animation: none;
+    opacity: 0;
+  }
+  .lineage-trace,
+  .edge-flow {
+    animation: none;
+  }
 }

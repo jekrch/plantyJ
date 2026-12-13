@@ -28,6 +28,7 @@ export default function EdgeLabel({
         strokeWidth={4}
         strokeOpacity={0.9}
         paintOrder="stroke fill"
+        className="focus-fade"
       >
         {text}
       </text>

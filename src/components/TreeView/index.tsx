@@ -194,6 +194,18 @@ export default function TreeView({
 
   const activeNode = pinned ?? hovered;
 
+  // What the focused node is related to: its lineage up to the root and its
+  // subtree below. Everything else recedes, a little under the pointer and
+  // more once a node is selected.
+  const focus = useMemo<Focus | null>(() => {
+    if (!activeNode) return null;
+    return {
+      lineage: new Set(activeNode.ancestors()),
+      subtree: new Set(activeNode.descendants()),
+      dim: pinned ? 0.28 : 0.6,
+    };
+  }, [activeNode, pinned]);
+
   // The tree's arrival (`.tree-grow` in index.css) runs left to right, timed
   // by how far across the tree each node sits.
   const growSpan = useMemo(
@@ -258,12 +270,14 @@ export default function TreeView({
           </defs>
 
           <g transform={`translate(${PAD_X},${PAD_Y})`}>
-            <TreeLinks links={layout.links} activeNode={activeNode} growSpan={growSpan} />
-            <InternalLabels nodes={layout.nodes} activeNode={activeNode} growSpan={growSpan} />
+            <TreeLinks links={layout.links} focus={focus} growSpan={growSpan} />
+            {pinned && <LineageTrace key={`trace-${pinnedKey}`} node={pinned} />}
+            <InternalLabels nodes={layout.nodes} focus={focus} growSpan={growSpan} />
             <TreeNodes
               nodes={layout.nodes}
               growSpan={growSpan}
               activeNode={activeNode}
+              focus={focus}
               pinned={pinned}
               pinnedKey={pinnedKey}
               makeNodeHandlers={makeNodeHandlers}
@@ -406,30 +420,43 @@ function growStyle(n: HierarchyPointNode<RawNode>, growSpan: number) {
   return { "--t": n.y / growSpan } as CSSProperties;
 }
 
+type TreeNode = HierarchyPointNode<RawNode>;
+
+/** The focused node's relatives, and how far everything else fades. */
+interface Focus {
+  lineage: Set<TreeNode>;
+  subtree: Set<TreeNode>;
+  dim: number;
+}
+
+const isRelated = (focus: Focus, n: TreeNode) => focus.lineage.has(n) || focus.subtree.has(n);
+
 function TreeLinks({
   links,
-  activeNode,
+  focus,
   growSpan,
 }: {
-  links: { source: HierarchyPointNode<RawNode>; target: HierarchyPointNode<RawNode> }[];
-  activeNode: HierarchyPointNode<RawNode> | null;
+  links: { source: TreeNode; target: TreeNode }[];
+  focus: Focus | null;
   growSpan: number;
 }) {
   return (
     <g className="tree-links" fill="none" strokeLinecap="round">
       {links.map((l, i) => {
-        const isActive =
-          activeNode && l.target !== activeNode && l.target.ancestors().includes(activeNode);
+        // A link is the focused node's if it lies on its lineage or in its
+        // subtree: either way, its child end is one of the relatives.
+        const related = !!focus && isRelated(focus, l.target);
+        const opacity = !focus ? 0.55 : related ? 0.9 : 0.55 * focus.dim;
         return (
           <path
             key={i}
             d={linkPath(l.source, l.target)}
             pathLength={1}
-            className="tree-branch-in"
+            className="tree-branch-in focus-fade"
             style={growStyle(l.source, growSpan)}
-            stroke={isActive ? "var(--color-ink)" : "var(--color-ink-muted)"}
-            strokeOpacity={isActive ? 0.9 : 0.55}
-            strokeWidth={isActive ? 1.8 : 1.1}
+            stroke={related ? "var(--color-ink)" : "var(--color-ink-muted)"}
+            strokeOpacity={opacity}
+            strokeWidth={related ? 1.6 : 1.1}
           />
         );
       })}
@@ -437,13 +464,37 @@ function TreeLinks({
   );
 }
 
+/**
+ * The selected node's lineage traced in accent from the root down to it, one
+ * link after another. Keyed on the selection, so each selection retraces.
+ */
+function LineageTrace({ node }: { node: TreeNode }) {
+  const path = node.ancestors().reverse(); // root first
+  return (
+    <g fill="none" strokeLinecap="round" pointerEvents="none">
+      {path.slice(1).map((n, k) => (
+        <path
+          key={k}
+          d={linkPath(n.parent!, n)}
+          pathLength={1}
+          className="lineage-trace"
+          style={{ "--k": k } as CSSProperties}
+          stroke="var(--color-accent)"
+          strokeOpacity={0.9}
+          strokeWidth={2}
+        />
+      ))}
+    </g>
+  );
+}
+
 function InternalLabels({
   nodes,
-  activeNode,
+  focus,
   growSpan,
 }: {
-  nodes: HierarchyPointNode<RawNode>[];
-  activeNode: HierarchyPointNode<RawNode> | null;
+  nodes: TreeNode[];
+  focus: Focus | null;
   growSpan: number;
 }) {
   return (
@@ -451,7 +502,8 @@ function InternalLabels({
       {nodes
         .filter((n) => n.depth > 0 && !n.data.organism)
         .map((n) => {
-          const isActive = n === activeNode || (activeNode && activeNode.ancestors().includes(n));
+          const onLineage = !!focus && focus.lineage.has(n);
+          const recede = !!focus && !isRelated(focus, n);
           return (
             <text
               key={`il-${n.data.rank}-${n.data.name}-${n.depth}`}
@@ -460,13 +512,13 @@ function InternalLabels({
               textAnchor="middle"
               fontFamily="'Space Mono', monospace"
               fontSize={11}
-              fill="var(--color-ink)"
-              fillOpacity={isActive ? 1 : 0.85}
+              fill={onLineage ? "var(--color-accent)" : "var(--color-ink)"}
+              fillOpacity={onLineage ? 1 : recede ? 0.85 * focus!.dim : 0.85}
               stroke="var(--color-surface)"
               strokeWidth={3}
               strokeOpacity={0.85}
               paintOrder="stroke fill"
-              className="tree-label-in"
+              className="tree-label-in focus-fade"
               style={growStyle(n, growSpan)}
             >
               {n.data.name}
@@ -481,6 +533,7 @@ function TreeNodes({
   nodes,
   growSpan,
   activeNode,
+  focus,
   pinned,
   pinnedKey,
   makeNodeHandlers,
@@ -488,6 +541,7 @@ function TreeNodes({
   nodes: HierarchyPointNode<RawNode>[];
   growSpan: number;
   activeNode: HierarchyPointNode<RawNode> | null;
+  focus: Focus | null;
   pinned: HierarchyPointNode<RawNode> | null;
   pinnedKey: number;
   makeNodeHandlers: (n: HierarchyPointNode<RawNode>) => {
@@ -502,9 +556,13 @@ function TreeNodes({
         const isLeaf = !!n.data.organism;
         const isActive = n === activeNode;
         const isPinned = n === pinned;
-        const isAncestorOfActive = !!(activeNode && activeNode.ancestors().includes(n));
+        const isAncestorOfActive = !!focus && focus.lineage.has(n) && !isActive;
         const handlers = makeNodeHandlers(n);
-        const grow = growStyle(n, growSpan);
+        // Arrival timing plus the focus fade, on the node's outer group.
+        const grow = {
+          ...growStyle(n, growSpan),
+          opacity: focus && !isRelated(focus, n) ? focus.dim : 1,
+        } as CSSProperties;
 
         return isLeaf ? (
           <LeafNode
@@ -557,11 +615,12 @@ function LeafNode({
   const title = organismTitle(p);
   const isAnimal = p.kind === "animal";
   const nodeColor = isAnimal ? "var(--color-amber, #f59e0b)" : "var(--color-ink)";
+  const ringColor = isAnimal ? "var(--color-amber, #f59e0b)" : "var(--color-accent)";
 
   return (
     <g
       transform={`translate(${n.y},${n.x})`}
-      className="tree-node-in"
+      className="tree-node-in focus-fade"
       style={{ cursor: "pointer", ...grow }}
       data-node="true"
       {...handlers}
@@ -574,40 +633,29 @@ function LeafNode({
         fill="transparent"
         stroke="none"
       />
+      {isActive && <circle r={r + 12} fill="url(#leaf-glow)" className="sel-glow" />}
       {isPinned && (
-        <circle
-          key={`burst-${pinnedKey}`}
-          r={r + 14}
-          fill="url(#leaf-glow)"
-          className="node-select-burst"
-        />
+        <SelectionRing key={`sel-${pinnedKey}`} r={r + 7} color={ringColor} />
       )}
-      {isPinned && (
+      <g className="node-body" data-lift={isPinned ? "active" : isActive ? "hover" : undefined}>
         <circle
-          r={r + 16}
-          fill="none"
-          stroke={nodeColor}
-          strokeWidth={1.2}
-          className="node-halo-persist"
+          r={r + 2}
+          fill="var(--color-surface)"
+          stroke={isActive ? nodeColor : isAnimal ? "rgba(245,158,11,0.6)" : "var(--color-ink-muted)"}
+          strokeOpacity={isActive ? 0.95 : 0.7}
+          strokeWidth={isActive ? 1.8 : 1.2}
+          className="focus-fade"
         />
-      )}
-      {isActive && <circle r={r + 12} fill="url(#leaf-glow)" />}
-      <circle
-        r={r + 2}
-        fill="var(--color-surface)"
-        stroke={isActive ? nodeColor : isAnimal ? "rgba(245,158,11,0.6)" : "var(--color-ink-muted)"}
-        strokeOpacity={isActive ? 0.95 : 0.7}
-        strokeWidth={isActive ? 1.8 : 1.2}
-      />
-      <g clipPath="url(#leaf-clip)">
-        <image
-          href={imageSrc(p.image, 200)}
-          x={-r}
-          y={-r}
-          width={r * 2}
-          height={r * 2}
-          preserveAspectRatio="xMidYMid slice"
-        />
+        <g clipPath="url(#leaf-clip)">
+          <image
+            href={imageSrc(p.image, 200)}
+            x={-r}
+            y={-r}
+            width={r * 2}
+            height={r * 2}
+            preserveAspectRatio="xMidYMid slice"
+          />
+        </g>
       </g>
       <g>
         <text
@@ -677,34 +725,30 @@ function InternalNode({
   return (
     <g
       transform={`translate(${n.y},${n.x})`}
-      className="tree-node-in"
+      className="tree-node-in focus-fade"
       style={{ cursor: "pointer", ...grow }}
       data-node="true"
       {...handlers}
     >
       <circle r={r + 14} fill="transparent" stroke="none" />
+      {isActive && !isPinned && <circle r={r + 8} fill="url(#leaf-glow)" className="sel-glow" />}
       {isPinned && (
-        <circle
-          key={`burst-${pinnedKey}`}
-          r={r + 10}
-          fill="url(#leaf-glow)"
-          className="node-select-burst"
-        />
+        <SelectionRing key={`sel-${pinnedKey}`} r={r + 6} color="var(--color-accent)" thin />
       )}
-      {isPinned && (
+      <g className="node-body" data-lift={isPinned ? "active" : isActive ? "hover" : undefined}>
         <circle
-          r={r + 9}
-          fill="none"
-          stroke="var(--color-ink)"
-          strokeWidth={0.8}
-          className="node-halo-persist"
+          r={r}
+          fill={
+            isPinned || isAncestorOfActive
+              ? "var(--color-accent)"
+              : isActive
+                ? "var(--color-ink)"
+                : "var(--color-ink-muted)"
+          }
+          fillOpacity={isActive || isAncestorOfActive ? 1 : 0.75}
+          className="focus-fade"
         />
-      )}
-      <circle
-        r={r}
-        fill={isActive || isAncestorOfActive ? "var(--color-ink)" : "var(--color-ink-muted)"}
-        fillOpacity={isActive || isAncestorOfActive ? 1 : 0.75}
-      />
+      </g>
     </g>
   );
 }
@@ -713,6 +757,7 @@ function InternalNode({
 
 import type { SearchItem } from "./useTreeSearch";
 import MenuPanel from "../MenuPanel";
+import SelectionRing from "../SelectionRing";
 
 function SearchPanel({
   searchQuery,

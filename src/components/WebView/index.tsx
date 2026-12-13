@@ -39,6 +39,7 @@ import {
   type PositionedNode,
 } from "./layout";
 import MenuPanel from "../MenuPanel";
+import SelectionRing from "../SelectionRing";
 
 interface Props {
   organisms: Organism[];
@@ -325,6 +326,29 @@ export default function WebView({
     return s;
   }, [layout.edges, activeCode]);
 
+  // A selection's connections, in the order they draw: swept clockwise from
+  // twelve o'clock around the selected node, so the reveal goes round like a
+  // hand on a dial. Each edge is drawn from the selected end outward.
+  const flow = useMemo(() => {
+    if (!selectedCode) return null;
+    const at = layout.nodes.find((n) => n.code === selectedCode);
+    if (!at) return null;
+    const pos = new Map(layout.nodes.map((n) => [n.code, n]));
+    const items = layout.edges
+      .filter((e) => e.rel.from === selectedCode || e.rel.to === selectedCode)
+      .map((e) => {
+        const other = e.rel.from === selectedCode ? e.rel.to : e.rel.from;
+        const o = pos.get(other);
+        const angle = o ? Math.atan2(o.y - at.y, o.x - at.x) : 0;
+        // Clockwise from straight up, 0 to 2π.
+        const sweep = (angle + Math.PI / 2 + 2 * Math.PI) % (2 * Math.PI);
+        const startsAt = e.dir === "bwd" ? e.rel.to : e.rel.from;
+        return { e, other, sweep, outward: startsAt === selectedCode };
+      })
+      .sort((a, b) => a.sweep - b.sweep);
+    return { items };
+  }, [selectedCode, layout.nodes, layout.edges]);
+
   // The web's arrival (`.web-bloom` in index.css) opens out from the middle of
   // the graph: a node's `--r` is its distance from the nodes' centroid, 0 at
   // the centre and 1 at the farthest node.
@@ -563,7 +587,11 @@ export default function WebView({
               {layout.edges.map((e, i) => {
                 const isActive = highlightedEdges.has(e.rel.id);
                 const dim = activeCode != null && !isActive;
-                const opacity = dim ? 0.15 : isActive ? 0.95 : 0.55;
+                // A selection's own edges sit as faint tracks under the flow
+                // overlay, which draws them in at full strength; on hover they
+                // light at once.
+                const flowing = isActive && selectedCode != null;
+                const opacity = dim ? 0.15 : flowing ? 0.22 : isActive ? 0.95 : 0.55;
                 const width = isActive ? 1.8 : 1.2;
                 const g = edgeGeometry(e);
 
@@ -579,6 +607,7 @@ export default function WebView({
                       stroke={e.color}
                       strokeOpacity={opacity}
                       strokeWidth={width}
+                      className="focus-fade"
                       markerEnd={g.directed ? `url(#web-arr-${e.rel.type})` : undefined}
                     />
                     {!labelOnTop && (
@@ -595,6 +624,24 @@ export default function WebView({
                 );
               })}
             </g>
+
+            {/* The selection's connections drawing outward from it. */}
+            {flow && (
+              <g key={`flow-${selectBurstKey}`} fill="none" strokeLinecap="round">
+                {flow.items.map(({ e, outward }, k) => (
+                  <path
+                    key={`flow-${e.rel.id}-${k}`}
+                    d={edgeGeometry(e).pathD}
+                    pathLength={1}
+                    stroke={e.color}
+                    strokeWidth={2.4}
+                    strokeOpacity={0.95}
+                    className="edge-flow"
+                    style={{ "--k": k, "--from": outward ? 1 : -1 } as CSSProperties}
+                  />
+                ))}
+              </g>
+            )}
 
             <g>
               {layout.nodes.map((n) => {
@@ -615,12 +662,11 @@ export default function WebView({
                     key={`web-node-${n.code}`}
                     transform={`translate(${n.x},${n.y})`}
                     data-node="true"
-                    className="web-node-in"
+                    className="web-node-in focus-fade"
                     style={
                       {
                         cursor: "pointer",
-                        opacity: dim ? 0.35 : 1,
-                        transition: "opacity 160ms ease-out",
+                        opacity: dim ? (selectedCode ? 0.28 : 0.45) : 1,
                         "--r": bloomAt(n.x, n.y),
                       } as CSSProperties
                     }
@@ -639,53 +685,51 @@ export default function WebView({
                     }}
                   >
                     <circle r={r + 14} fill="transparent" stroke="none" />
-                    {isSelected && (
-                      <circle
-                        key={`burst-${selectBurstKey}-${n.code}`}
-                        r={r + 14}
-                        fill="url(#web-leaf-glow)"
-                        className="node-select-burst"
-                      />
+                    {isActive && !isSelected && (
+                      <circle r={r + 12} fill="url(#web-leaf-glow)" className="sel-glow" />
                     )}
                     {isSelected && (
-                      <circle
-                        r={r + 16}
-                        fill="none"
-                        stroke={nodeColor}
-                        strokeWidth={1.2}
-                        className="node-halo-persist"
+                      <SelectionRing
+                        key={`sel-${selectBurstKey}`}
+                        r={r + 7}
+                        color={n.isAnimal ? "var(--color-amber, #f59e0b)" : "var(--color-accent)"}
                       />
                     )}
-                    {isActive && !isSelected && <circle r={r + 12} fill="url(#web-leaf-glow)" />}
-                    <circle
-                      r={r + 2}
-                      fill="var(--color-surface)"
-                      stroke={strokeColor}
-                      strokeOpacity={isActive ? 0.95 : 0.7}
-                      strokeWidth={isActive ? 1.8 : 1.2}
-                    />
-                    {n.organism ? (
-                      <g clipPath="url(#web-leaf-clip)">
-                        <image
-                          href={imageSrc(n.organism.image, 200)}
-                          x={-r}
-                          y={-r}
-                          width={r * 2}
-                          height={r * 2}
-                          preserveAspectRatio="xMidYMid slice"
-                        />
-                      </g>
-                    ) : (
-                      <text
-                        textAnchor="middle"
-                        dominantBaseline="middle"
-                        fontFamily="'Space Mono', monospace"
-                        fontSize={10}
-                        fill="var(--color-ink-muted)"
-                      >
-                        {n.code}
-                      </text>
-                    )}
+                    <g
+                      className="node-body"
+                      data-lift={isSelected ? "active" : isActive ? "hover" : undefined}
+                    >
+                      <circle
+                        r={r + 2}
+                        fill="var(--color-surface)"
+                        stroke={strokeColor}
+                        strokeOpacity={isActive ? 0.95 : 0.7}
+                        strokeWidth={isActive ? 1.8 : 1.2}
+                        className="focus-fade"
+                      />
+                      {n.organism ? (
+                        <g clipPath="url(#web-leaf-clip)">
+                          <image
+                            href={imageSrc(n.organism.image, 200)}
+                            x={-r}
+                            y={-r}
+                            width={r * 2}
+                            height={r * 2}
+                            preserveAspectRatio="xMidYMid slice"
+                          />
+                        </g>
+                      ) : (
+                        <text
+                          textAnchor="middle"
+                          dominantBaseline="middle"
+                          fontFamily="'Space Mono', monospace"
+                          fontSize={10}
+                          fill="var(--color-ink-muted)"
+                        >
+                          {n.code}
+                        </text>
+                      )}
+                    </g>
                     <g pointerEvents="none">
                       <text
                         y={r + 14}
