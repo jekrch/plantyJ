@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ImgHTMLAttributes } from "react";
+import { useLazyBackstop } from "../hooks/useLazyBackstop";
 
 /**
  * An <img> that arrives instead of popping in: it stays transparent until the
@@ -8,13 +9,18 @@ import { useLayoutEffect, useRef, useState, type ImgHTMLAttributes } from "react
  *
  * For a dimmed image, set `--reveal-opacity` rather than an opacity class: the
  * reveal owns opacity.
+ *
+ * A lazy image gets `useLazyBackstop`, so one WebKit leaves deferred still
+ * loads once it is on screen.
  */
 export default function RevealImg({
   className = "",
   onLoad,
+  loading,
   ...props
 }: ImgHTMLAttributes<HTMLImageElement>) {
   const ref = useRef<HTMLImageElement>(null);
+  const lazyLoading = useLazyBackstop(ref, loading === "lazy");
   const [state, setState] = useState<"pending" | "instant" | "loaded">("pending");
 
   // Before first paint: a cached image is already complete.
@@ -27,6 +33,7 @@ export default function RevealImg({
     <img
       ref={ref}
       {...props}
+      loading={lazyLoading ?? loading}
       className={`img-reveal ${className}`}
       data-loaded={state}
       onLoad={(e) => {

@@ -16,6 +16,7 @@ import { RelationsSubgraph } from "./RelationsSubgraph";
 import type { RelationshipsData } from "../../hooks/useRelationships";
 import { useDragDismiss } from "../../hooks/useDragDismiss";
 import { useTabTransition } from "../../hooks/useTabTransition";
+import { useLazyBackstop } from "../../hooks/useLazyBackstop";
 import TabIndicator from "../TabIndicator";
 
 interface Props {
@@ -639,14 +640,7 @@ export function NodeDetail({
                     className="panel-item relative overflow-hidden rounded-sm bg-surface ring-1 ring-inset ring-white/5 hover:ring-accent/40 transition-shadow break-inside-avoid mb-1.5 block w-full"
                     style={{ aspectRatio: aspect }}
                   >
-                    <img
-                      src={imageSrc(p.image, 800)}
-                      alt={organismTitle(p)}
-                      loading="lazy"
-                      decoding="async"
-                      className="block w-full h-full object-cover"
-                      draggable={false}
-                    />
+                    <PanelImg src={imageSrc(p.image, 800)} alt={organismTitle(p)} />
                     {!isLeaf && (
                       <span className="absolute bottom-0 inset-x-0 px-1.5 py-0.5 text-[10px] text-white/85 bg-linear-to-t from-black/80 to-black/20 leading-tight truncate pointer-events-none">
                         {organismTitle(p)}
@@ -690,5 +684,22 @@ export function NodeDetail({
         )}
       </div>
     </div>
+  );
+}
+
+/** A lazy thumbnail in the images grid; see `useLazyBackstop` for why. */
+function PanelImg({ src, alt }: { src: string; alt: string }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const loading = useLazyBackstop(ref, true);
+  return (
+    <img
+      ref={ref}
+      src={src}
+      alt={alt}
+      loading={loading}
+      decoding="async"
+      className="block w-full h-full object-cover"
+      draggable={false}
+    />
   );
 }
