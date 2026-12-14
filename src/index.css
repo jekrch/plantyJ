@@ -746,11 +746,10 @@ html[data-vt-shared] .vt-hero {
   height: 100%;
   object-fit: cover;
 }
-/* A spotlight that arrived by a step or a morph skips its own rise (set once
-   on mount by SpotlightView, so it never comes back on and replays). */
-[data-arrival="stepped"] .spotlight-rise,
-[data-arrival="stepped"] .spotlight-thumb-in,
-[data-arrival="morphed"] .vt-hero {
+/* A spotlight that arrived through a view transition skips its own rise (set
+   once on mount by SpotlightView, so it never comes back on and replays). */
+[data-arrival] .spotlight-rise,
+[data-arrival] .spotlight-thumb-in {
   animation: none;
 }
 

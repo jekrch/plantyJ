@@ -91,8 +91,6 @@ function run(
   const root = document.documentElement;
   const direction = stepping ? step! : Math.sign(ORDER.indexOf(to) - ORDER.indexOf(from));
   root.style.setProperty("--vt-shift", `${direction * SHIFT_PX}px`);
-  // The slide carries a step on its own; the spotlight's rise would double it.
-  if (stepping) root.dataset.vtStep = "";
 
   // Shared element: only into a spotlight, and only from somewhere that has
   // no hero of its own (a second element with the same name aborts the move).
@@ -118,7 +116,6 @@ function run(
     running = false;
     delete root.dataset.vt;
     delete root.dataset.vtShared;
-    delete root.dataset.vtStep;
     root.style.removeProperty("--vt-shift");
   });
 }

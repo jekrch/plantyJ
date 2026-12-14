@@ -127,7 +127,8 @@ export default function App() {
   const [imagesLoaded, setImagesLoaded] = useState(false);
   // The wall's arrival: cards start a little off to the left and settle into
   // place in a diagonal wave (see `.wall-entering` in index.css). It plays on
-  // first load and whenever the gallery is switched back to.
+  // first load and whenever the gallery is switched back to without a view
+  // transition.
   const [wallEntering, setWallEntering] = useState(false);
   // First load: set in the same commit as `imagesLoaded` — a frame later, the
   // cards would already be painted at rest and have to jump back to start.
@@ -150,6 +151,9 @@ export default function App() {
     if (prev === view.viewMode || view.viewMode !== "gallery") return;
     // Not loaded yet: the first-load path above will run the arrival.
     if (!layoutReadyRef.current || prefersReducedMotion()) return;
+    // Through a view transition the crossfade is the arrival. The wave on top
+    // would land it on an empty wall, which then fills in: a dark blink.
+    if ("vt" in document.documentElement.dataset) return;
     setWallEntering(true);
   }, [view.viewMode]);
 

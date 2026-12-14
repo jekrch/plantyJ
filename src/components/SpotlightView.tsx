@@ -181,14 +181,16 @@ export default function SpotlightView({
     return null;
   }, [hero, kind, zones]);
 
-  // How this subject arrived, decided once when it mounts. A step through
-  // subjects is carried by the view transition's slide, and a thumbnail that
-  // morphed into the hero is already in place: either way the rise would play
-  // twice. This has to stick to the element: an animation switched off only
-  // for the length of the transition starts over when it's switched back on.
+  // How this subject arrived, decided once when it mounts. Through a view
+  // transition (a tab switch, a step through subjects, a thumbnail morphing
+  // into the hero) the transition's crossfade and slide are the arrival: a rise
+  // on top would land the crossfade on a near-empty view, which then fills in
+  // a beat later, and the page blinks dark and shifts. This has to stick to the
+  // element: an animation switched off only for the length of the transition
+  // starts over when it's switched back on.
   const arrival = useMemo(() => {
     const root = document.documentElement.dataset;
-    return "vtStep" in root ? "stepped" : "vtShared" in root ? "morphed" : null;
+    return "vtShared" in root ? "morphed" : "vt" in root ? "slid" : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, subjectCode]);
 
